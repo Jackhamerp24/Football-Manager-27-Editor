@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.5.7
 
 - **Football Manager 27.2.1+2536568** is supported on Steam and Game Pass (Xbox app) for Windows, and on Steam and Apple Arcade (FM Touch) for macOS.
 - **Steam on macOS** — Fixed a crash during memory allocation checks with System Integrity Protection enabled. After updating the editor, restart FM through Steam to load the new plugin.
