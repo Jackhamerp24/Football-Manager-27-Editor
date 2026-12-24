@@ -153,6 +153,7 @@ public class ClubProjectsTests
     }
 
     [Theory]
+    [InlineData("27.2.1+2536568-steam.json", 0x58DA418u, 0x4F52E00u, 0x4CF61E8u)]
     [InlineData("27.2.1+2536568-gamepass.json", 0x545FA48u, 0x4B5F3E8u, 0x4935968u)]
     [InlineData("27.1.1+2511875-steam.json", 0x587C600u, 0x4EF65F0u, 0x4C9BE28u)]
     [InlineData("27.1.0+2505117-mac.json", 0x5785440u, 0x56C2070u, 0x566A870u)]
