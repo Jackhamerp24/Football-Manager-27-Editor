@@ -31,6 +31,9 @@ public static partial class Loc
         m["New stadium"] = "Sân vận động mới";
         m["Announced · Due {0}"] = "Đã công bố · Dự kiến hoàn thành {0}";
         m["Planning · Review by {0}"] = "Đang lập kế hoạch · Dự kiến chốt hồ sơ {0}";
+        m["Expire stadium plan"] = "Cho kế hoạch xây sân hết hạn";
+        m["Undo expiry"] = "Bỏ thay đổi ngày hết hạn";
+        m["Back up your save. Expire this plan on {0}? Save changes, then press Continue in FM."] = "Hãy sao lưu game. Cho kế hoạch này hết hạn vào {0}? Lưu thay đổi rồi nhấn Tiếp tục trong FM.";
         m["Planning · Expires {0}"] = "Đang lập kế hoạch · Hồ sơ hết hạn {0}";
         m["Planning · Expiry date unknown"] = "Đang lập kế hoạch · Chưa rõ hạn hồ sơ";
         m["Club projects"] = "Dự án CLB";

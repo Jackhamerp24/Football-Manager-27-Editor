@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **Football Manager 27.2.1+2536568** is supported on Windows Game Pass (Xbox app).
+- **Stuck stadium plans ([#8](https://github.com/Jackhamerp24/Football-Manager-27-Editor/issues/8))** — Back up your save. In Clubs → Information, choose **Expire stadium plan**, save changes in the editor, then press Continue in FM. The plan expires on the next in-game day. The editor leaves the existing stadium and its capacity unchanged.
+- **Stadium data** — The editor now reads the correct ownership type and stadium flags on this build. The build detection tool checks both fields when generating profiles.
+
 ## 1.5.6
 
 - **Football Manager 27.1.1:** supported on Steam Windows, Game Pass and Steam macOS. FM Touch has no 27.1.1 update yet.

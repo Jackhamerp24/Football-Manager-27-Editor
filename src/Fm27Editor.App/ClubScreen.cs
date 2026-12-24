@@ -234,7 +234,13 @@ internal class ClubScreen(IScreenHost host, IClubPanels panels)
     protected override Func<ulong, int, ChangeLabel?>? LabelsOf(ClubEntry club)
     {
         var session = Host.Backend.Session;
-        return EntityChangeLabels.ForClub(session.Memory, session.Profile, session.ModuleBase, club.Address, panels.TeamOf(club));
+        var labels = EntityChangeLabels.ForClub(session.Memory, session.Profile, session.ModuleBase, club.Address, panels.TeamOf(club));
+        if (Drafts.GetValueOrDefault(club.Address)?.PlanExpiry is not { } pending) return labels;
+        var projects = new ClubProjects(session.Memory, session.Profile, session.ModuleBase);
+        return (address, length) => address == pending.Plan.DateAddress && length == 4
+            ? new ChangeLabel("Stadium plan expiry", Kind: ChangeValueKind.Date,
+                ValidateUndo: source => projects.ValidateExpiryUndo(source, club, pending.Plan, pending.Today))
+            : labels?.Invoke(address, length);
     }
 
     protected override void BuildEditor(ClubEntry club, ClubDraft draft, Action changed)
