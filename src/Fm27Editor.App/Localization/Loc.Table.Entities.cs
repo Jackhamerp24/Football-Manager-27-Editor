@@ -4,6 +4,16 @@ public static partial class Loc
 {
     static partial void RegisterEntities(Dictionary<string, string> m)
     {
+        m["Staff contract or job is not supported"] = "Editor chưa hỗ trợ chuyển nhân viên có loại hợp đồng hoặc chức vụ này.";
+        m["Staff has no readable contract"] = "Không đọc được hợp đồng hiện tại của nhân viên.";
+        m["That role cannot be given by a move"] = "Không thể bổ nhiệm chức vụ này khi chuyển CLB.";
+        m["Staff role does not match its department"] = "Chức vụ của nhân viên không khớp với bộ phận hiện tại.";
+        m["Source team directly references this staff member"] = "Nhân viên này đang giữ một vị trí riêng trong đội. Chưa hỗ trợ chuyển vị trí đó.";
+        m["Source club directly references this staff member"] = "CLB đang chỉ định đích danh nhân viên này cho một chức vụ riêng. Chưa hỗ trợ chuyển chức vụ đó.";
+        m["Staff is not in any supported source department"] = "Không tìm thấy nhân viên trong ban huấn luyện, y tế hoặc tuyển trạch của CLB.";
+        m["This loan's purchase terms have not been verified for a transfer"] = "Chưa hỗ trợ chuyển cầu thủ có điều khoản mua này trong hợp đồng mượn.";
+        m["Transfers of loans with contract clauses have not been verified"] = "Hợp đồng mượn có điều khoản bổ sung chưa được hỗ trợ khi chuyển CLB.";
+        m["The contract's employer and senior team differ; this move is not supported"] = "Đội ký hợp đồng khác đội một trên hợp đồng. Chưa hỗ trợ trường hợp này.";
         m["Build a Backroom Team"] = "Nâng cấp đội ngũ hỗ trợ";
         m["Build backroom"] = "Nâng cấp ban hỗ trợ";
         m["Additional Staff (Experimental)"] = "Bổ sung nhân sự (thử nghiệm)";

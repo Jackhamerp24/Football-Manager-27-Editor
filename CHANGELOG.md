@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **Club squads** — Opening a club selects its first team even when the first player is on loan. A missing player detail no longer hides the rest of the squad. If the squad list is empty, the editor checks live playing-team links.
+- **Staff moves** — Move staff into empty departments and keep more existing roles when their department matches. Staff at clubs without loaded players can now move to a listed club.
+- **Transfers** — Immediate moves can now handle a player listed in the reserves of the parent or borrowing club. The editor checks membership before writing and explains when a loan cannot be verified. Player and staff destination pickers now wait for the full club list.
+
 ## 1.5.7
 
 - **Football Manager 27.2.1+2536568** is supported on Steam and Game Pass (Xbox app) for Windows, and on Steam and Apple Arcade (FM Touch) for macOS.

@@ -196,7 +196,6 @@ public sealed partial class MainWindow : IClubPanels
 
     ListBox IClubPanels.SectionRail => clubSectionList;
     IReadOnlyList<ClubEntry>? IClubPanels.CachedClubs => clubCache;
-    IReadOnlyList<PlayerRecord> IClubPanels.ShownPlayers => rows.OfType<PlayerRecord>().ToArray();
 
     void IClubPanels.ClubsLoaded(IReadOnlyList<ClubEntry> clubs, IReadOnlyList<PlayerRecord>? freshPlayers, DateOnly? gameDate)
     {
@@ -215,6 +214,9 @@ public sealed partial class MainWindow : IClubPanels
 
     void IClubPanels.Reconnected()
     {
+        squadClubAddress = 0;
+        selectedSquadTeamIndex = 0;
+        selectedSquadRow = null;
         youthIntakeDrafts.Clear();
         selectedKitTab.Clear();
         kitDrafts.Clear();
