@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.5.8
 
 - **Club squads** — Opening a club selects its first team even when the first player is on loan. A missing player detail no longer hides the rest of the squad. If the squad list is empty, the editor checks live playing-team links.
 - **Staff moves** — Move staff into empty departments and keep more existing roles when their department matches. Staff at clubs without loaded players can now move to a listed club.

@@ -1,8 +1,11 @@
 ## FM 27.2.1+2536568
 
 - Supports Steam and Xbox Game Pass on Windows, and Steam and Football Manager Touch (Apple Arcade) on Apple silicon Macs.
-- **Stuck stadium plans ([#8](https://github.com/Jackhamerp24/Football-Manager-27-Editor/issues/8))** — Back up your save. In **Clubs → Information**, select **Expire stadium plan**, then **Save**. Press **Continue** in FM. The plan expires the next game day without changing the stadium or its capacity.
-- Corrects stadium ownership and heating data. Fixes a crash during memory allocation checks on Steam for Mac with SIP enabled.
+- **Club squads** — The editor identifies the first team from the club's team list and rechecks playing-team links if the squad appears empty.
+- **Staff moves** — Move staff into empty departments and retain more existing roles. Both destination pickers now wait for the full club list.
+- **Immediate transfers** — Players on loan can move from a reserve squad at either club when their membership and contract are verified. Ambiguous cases still stop before writing.
+
+Back up your save before editing. The new move logic was tested in game on Windows. Mac checks used simulated memory with the Steam and Touch profiles.
 
 ## Which file do I download?
 
@@ -23,8 +26,11 @@
 ## FM 27.2.1+2536568 trên Windows và Mac
 
 - Hỗ trợ Steam và Xbox Game Pass trên Windows, Steam và Football Manager Touch (Apple Arcade) trên Mac chip Apple.
-- **Kế hoạch xây sân bị kẹt ([#8](https://github.com/Jackhamerp24/Football-Manager-27-Editor/issues/8))** — Sao lưu save. Vào **Clubs → Information**, chọn **Expire stadium plan**, bấm **Save** rồi **Continue** trong FM. Kế hoạch hết hạn vào ngày tiếp theo trong game. Sân và sức chứa vẫn giữ nguyên.
-- Sửa thông tin quyền sở hữu sân và hệ thống sưởi dưới mặt sân. Khắc phục lỗi văng game khi kiểm tra cấp phát bộ nhớ trên Steam cho Mac bật SIP.
+- **Đội hình CLB** — Editor xác định đội một từ danh sách đội của CLB và kiểm tra lại đội đang thi đấu của từng cầu thủ nếu danh sách trống.
+- **Chuyển nhân viên** — Có thể chuyển vào phòng ban trống và giữ thêm một số chức danh hiện tại. Khi chuyển cầu thủ hoặc nhân viên, editor chờ tải đủ danh sách CLB trước khi cho chọn.
+- **Chuyển nhượng ngay** — Hỗ trợ cầu thủ thuộc đội dự bị của CLB chủ quản hoặc CLB mượn khi xác minh được hợp đồng và đội hình. Editor vẫn dừng trước khi ghi nếu dữ liệu chưa rõ.
+
+Hãy sao lưu save trước khi chỉnh sửa. Các thay đổi về chuyển người đã được kiểm tra trong game trên Windows. Trên Mac, các bài kiểm tra dùng bộ nhớ mô phỏng với profile Steam và Touch.
 
 ## Tải file nào?
 

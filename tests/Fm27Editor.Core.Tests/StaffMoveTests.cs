@@ -206,6 +206,38 @@ public class StaffMoveTests
         Assert.Equal(88, memory.Read(Contract + 0x26, 1)[0]);
     }
 
+    [Theory]
+    [InlineData("27.2.1+2536568-mac.json")]
+    [InlineData("27.2.1+2536568-touch-mac.json")]
+    public void Mac_direct_staff_can_move_into_an_empty_coaching_department(string file)
+    {
+        var mac = Fm27Editor.Core.Offsets.OffsetProfile.LoadFile(Path.Combine(AppContext.BaseDirectory, "offsets", file));
+        var kind = mac.Staff!.Kinds[0];
+        Assert.True(mac.Staff.DirectStaffVector);
+        Assert.Equal(0, kind.DirectPersonDelta);
+        var coach = member with { Address = Staff, Kind = kind };
+        void Put(ulong address, ulong value) => Assert.True(memory.TryWrite(address, BitConverter.GetBytes(value)));
+        Put(Staff, Module + kind.StaffVtableRva);
+        Put(Staff + 0x170, Contract);
+        Assert.True(memory.TryWrite(Staff + 0x214, BitConverter.GetBytes(coach.Id)));
+        Put(Contract, Module + mac.Contract!.ContractVtableRva);
+        Put(Contract + 8, Staff + 0x208);
+        foreach (var club in new[] { From, To }) Put(club, Module + mac.Club!.ClubVtableRva);
+        foreach (var team in new[] { FromTeam, ToTeam }) Put(team, Module + mac.Team!.VtableRva);
+        Assert.True(memory.TryWrite(To + 0x78, new byte[24]));
+        var service = new StaffMoveService(memory, mac, Module);
+        var plan = service.Plan(coach, from, to);
+        Assert.Single(plan.Growth);
+        const ulong fresh = 0x5020_0000;
+        var moved = service.Apply(plan, size => { memory.Map(fresh, size); return fresh; });
+        Assert.Equal(Staff, Q(fresh));
+        Assert.Equal(ToTeam, Q(Contract + 0x10));
+        Assert.Equal(Staff + 0x208, Q(Contract + 8));
+        service.Undo(moved);
+        Assert.Equal(new byte[24], memory.Read(To + 0x78, 24));
+        Assert.Equal(FromTeam, Q(Contract + 0x10));
+    }
+
     [Fact]
     public void Empty_departments_allow_movement_and_restore_the_null_header_on_undo()
     {
