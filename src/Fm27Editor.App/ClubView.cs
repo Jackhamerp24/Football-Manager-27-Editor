@@ -573,11 +573,20 @@ public sealed partial class MainWindow : IClubPanels
         var crestImg = graphics.Image("club", club.Id, 72);
         clubScreen.Header.Content = UiKit.EntityBanner(club.Name ?? club.DisplayName, badges, null, crestImg);
 
-        if (selectedClubSection == ClubSection.SquadPlanner)
+        if (selectedClubSection is ClubSection.SquadPlanner or ClubSection.Dashboard)
         {
             var pool = backend.Data?.Players ?? rows.OfType<PlayerRecord>().ToArray();
             var squad = orderedTeams.Count == 0 ? Array.Empty<PlayerRecord>() :
                 SquadAdapter.ReadSquad(session, orderedTeams[0].Address, pool);
+            if (selectedClubSection == ClubSection.Dashboard)
+            {
+                var report = new ClubDashboard(club.Address, orderedTeams.Select(t => t.Address).ToArray(),
+                    session.ReadGameDate(), squad, pool, backend.Data?.Staff ?? []);
+                clubEditorPanel.Children.Add(new ClubDashboardView(report, OpenPlayerFromSquad,
+                    s => ((IScreenHost)this).OpenStaff(s), () => clubSectionList.SelectedItem =
+                        clubSectionList.Items.OfType<ClubSectionOption>().FirstOrDefault(x => x.Section == ClubSection.Staff)));
+                return;
+            }
             long? balance = values.TryGetValue(ClubField.TransferBudgetRemaining, out var amount) ? amount : null;
             var state = plannerStates.GetOrCreateValue(draft);
             var plan = state.Resolve(pool, squad, balance);

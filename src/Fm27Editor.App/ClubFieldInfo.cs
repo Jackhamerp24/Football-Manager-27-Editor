@@ -1,4 +1,4 @@
-﻿using System.Globalization;
+using System.Globalization;
 using Fm27Editor.Core.Clubs;
 using Fm27Editor.Core.Offsets;
 
@@ -23,6 +23,7 @@ public enum ClubSection
     Relationships,
     Staff,
     SquadPlanner,
+    Dashboard,
 }
 
 public enum ClubDisplayKind
@@ -174,6 +175,7 @@ public static class ClubFieldInfo
         ClubSection.Information,
         ClubSection.Squads,
         ClubSection.SquadPlanner,
+        ClubSection.Dashboard,
         ClubSection.YouthIntake,
         .. TopLevelListSections.Where(s => s is not ClubSection.RegionalDivisions),
         ClubSection.RegionalDivisions,
@@ -196,6 +198,7 @@ public static class ClubFieldInfo
     {
         ClubSection.Information => "Information",
         ClubSection.Squads => "Squads",
+        ClubSection.Dashboard => "Club Dashboard",
         ClubSection.SquadPlanner => "Squad Planner",
         ClubSection.YouthIntake => "Youth Intake",
         ClubSection.Finances => "Finances",
