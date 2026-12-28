@@ -53,6 +53,9 @@ public static class RcaCalculator
         [PlayerPosition.Striker] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 5, 8, 6, 1, 6, 2, 1, 1, 2, 1, 1, 4, 0, 5, 1, 6, 2, 5, 0, 0, 1, 6, 2, 1, 2, 2, 10, 6, 2, 5, 0, 7, 6, 6, 7.5],
     };
 
+    internal static ReadOnlySpan<double> PositionWeights(PlayerPosition position) =>
+        Weights[position].AsSpan(0, AttributeOrder.Length);
+
     // Indexed by PlayerPosition. These are the game's position bits, not enum ordinals.
     static readonly int[] PositionBits =
         [1, 8, 16, 4, 128, 512, 1024, 256, 4096, 8192, 2048, 16384, 64, 32];

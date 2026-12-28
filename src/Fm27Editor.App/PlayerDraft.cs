@@ -71,6 +71,17 @@ public sealed class PlayerDraft(PlayerRecord original)
         if (value == DefaultValue(field)) changes.Remove(field); else changes[field] = value;
     }
 
+    bool wonderkidStaged;
+
+    internal void StageWonderkid(WonderkidPlan plan)
+    {
+        foreach (var change in plan.Changes)
+            Stage(PlayerFields.All.Single(f => f.Id == change.Attribute.ToString()), change.After);
+        Stage(PlayerFields.All.Single(f => f.Id == "CA"), plan.Ability);
+        Stage(PlayerFields.All.Single(f => f.Id == "PA"), plan.Potential);
+        wonderkidStaged = true;
+    }
+
     internal void SaveLegend(PlayerWriter writer)
     {
         var legend = Legend ?? throw new InvalidOperationException("Choose a legend first");
@@ -91,7 +102,9 @@ public sealed class PlayerDraft(PlayerRecord original)
         if (Legend is not null)
             foreach (var field in PlayerFields.All)
                 if (Value(field) != field.Read(Original)) targets.TryAdd(field, Value(field));
-        var latest = edits.ApplyPage(Original, targets, extra, Legend is null ? "Page save" : "Legend Players");
+        string title = wonderkidStaged ? "Make a Wonderkid" : Legend is null ? "Page save" : "Legend Players";
+        var latest = edits.ApplyPage(Original, targets, extra, title);
+        wonderkidStaged = false;
         changes.Clear();
         Legend = null;
         return latest;
@@ -101,6 +114,7 @@ public sealed class PlayerDraft(PlayerRecord original)
     {
         var rebased = new PlayerDraft(fresh);
         rebased.SetLegend(Legend);
+        rebased.wonderkidStaged = wonderkidStaged;
         foreach (var (field, value) in changes) rebased.Stage(field, value);
         return rebased;
     }

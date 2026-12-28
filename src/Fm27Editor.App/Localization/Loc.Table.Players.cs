@@ -14,6 +14,7 @@ public static partial class Loc
         m["Save"] = "Lưu";
         m["Save changes"] = "Lưu thay đổi";
         m["Legend Players"] = "Cầu thủ huyền thoại";
+        m["Make a Wonderkid"] = "Tạo thần đồng";
         m["Make a Legend"] = "Hóa thành huyền thoại";
         m["Choose a Legend"] = "Chọn huyền thoại";
         m["Search legends…"] = "Tìm huyền thoại…";

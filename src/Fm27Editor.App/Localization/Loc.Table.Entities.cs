@@ -149,6 +149,7 @@ public static partial class Loc
         m["3 Years (15-21)"] = "3 năm (15–21 tuổi)";
         m["3 Years (0-21)"] = "3 năm (0–21 tuổi)";
         m["Goals Money"] = "Tiền thưởng ghi bàn";
+        m["Player DNA"] = "DNA cầu thủ";
         m["Role Scores"] = "Điểm vai trò";
         m["Scouting Summary"] = "Đánh giá tuyển trạch";
         m["Best Role"] = "Vai trò tốt nhất";

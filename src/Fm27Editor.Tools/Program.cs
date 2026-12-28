@@ -15,6 +15,7 @@ using Fm27Editor.Core.Transfer;
 using Fm27Editor.Core.Verification;
 
 // Football Manager 27 Editor command-line tools.
+//   qa [watch|compare|replay]         read-only staff scenarios and offline regression reports
 //   players [name]                     list players (filtered by name)
 //   import-legends <FMCET.CT> <out.json> extract the historical player presets without executing Lua
 //   verify <golden.json>               compare decoded players with values copied from the game UI
@@ -43,6 +44,7 @@ try
 {
     return args.FirstOrDefault() switch
     {
+        "qa" => StaffQa.Run(args[1..], offsetsDir),
         "status" => Status(),
         "newbuild" => NewBuildCli.Run(args[1..], offsetsDir),
         "verify-build" => VerifyBuildCli.Run(args[1..], offsetsDir),

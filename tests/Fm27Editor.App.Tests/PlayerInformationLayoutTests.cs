@@ -137,7 +137,7 @@ public sealed class PlayerInformationLayoutTests : IDisposable
 
             var allSections = new[]
             {
-                "Information", "Role Scores", "Positions", "Career Plans", "Move to club",
+                "Information", "Role Scores", "Player DNA", "Positions", "Career Plans", "Move to club",
                 "Swap Player", "Work Permit", "Promises", "Unavailability", "Transfer Proposals",
                 "Injury", "Contract", "Preferred Moves", "Relationships", "Languages",
                 "Comparison", "Clone Center", "Swap National Call Up"
@@ -236,7 +236,7 @@ public sealed class PlayerInformationLayoutTests : IDisposable
             AvaloniaTestThread.RunJobs();
             try
             {
-                // Left rail must display all 18 items without triggering a vertical scrollbar or clipping labels.
+                // Left rail must display all items without triggering a vertical scrollbar or clipping labels.
                 var railScroll = railList.GetVisualDescendants().OfType<ScrollViewer>().FirstOrDefault();
                 if (railScroll is not null)
                     Assert.True(railScroll.Extent.Height <= railScroll.Viewport.Height + 1,

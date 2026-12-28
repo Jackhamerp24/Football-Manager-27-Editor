@@ -1456,6 +1456,7 @@ public sealed partial class MainWindow : Window
             new("Unavailability", "Unavailability", () => UnavailabilityPanel(player)),
         };
         sections.Insert(1, new("Role Scores", "Role Scores", () => RoleScoresPanel(draft)));
+        sections.Insert(2, new("Player DNA", "Player DNA", () => new PlayerDnaView(this, player, rows, OpenPlayerFromSquad)));
         // Like FMRTE, Future Transfer appears only for players with an agreed future move.
         if (HasFutureTransfer(player))
             sections.Add(new("Future Transfer", "Future Transfer", () => FutureTransferPanel(player)!));

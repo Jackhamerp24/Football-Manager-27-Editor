@@ -449,7 +449,13 @@ public sealed partial class MainWindow
             if (retirement.IsSupported)
                 panel.Children.Add(ActionBtn("Prevent retirement", () => PreventRetirementNow(player)));
             if (backend.Session.CanWrite && drafts.TryGetValue(player.Address, out var legendDraft))
+            {
+                var wonderkid = ActionBtn("Make a Wonderkid", () => _ = ShowWonderkidAsync(player, legendDraft));
+                ToolTip.SetTip(wonderkid, Loc.T("Boost attributes by position and role. Preview before saving.",
+                    "Tăng chỉ số theo vị trí và vai trò. Xem trước khi lưu."));
+                panel.Children.Add(wonderkid);
                 AddLegendPreset(panel, player, legendDraft, ActionBtn);
+            }
         }
         if (isSquadMode && squadClub is { } matchClub && backend.Session.InMatch is not null)
         {
