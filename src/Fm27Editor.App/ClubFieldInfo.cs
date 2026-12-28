@@ -22,6 +22,7 @@ public enum ClubSection
     TransferCenter,
     Relationships,
     Staff,
+    SquadPlanner,
 }
 
 public enum ClubDisplayKind
@@ -172,6 +173,7 @@ public static class ClubFieldInfo
     [
         ClubSection.Information,
         ClubSection.Squads,
+        ClubSection.SquadPlanner,
         ClubSection.YouthIntake,
         .. TopLevelListSections.Where(s => s is not ClubSection.RegionalDivisions),
         ClubSection.RegionalDivisions,
@@ -194,6 +196,7 @@ public static class ClubFieldInfo
     {
         ClubSection.Information => "Information",
         ClubSection.Squads => "Squads",
+        ClubSection.SquadPlanner => "Squad Planner",
         ClubSection.YouthIntake => "Youth Intake",
         ClubSection.Finances => "Finances",
         ClubSection.Supporters => "Supporters",

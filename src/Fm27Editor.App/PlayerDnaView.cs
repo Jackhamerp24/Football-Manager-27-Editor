@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Fm27Editor.Core.Players;
+using Fm27Editor.Core.Clubs;
 using Fm27Editor.Core.Settings;
 using static Fm27Editor.App.Loc;
 using Dna = Fm27Editor.Core.Players.PlayerDna;
@@ -58,7 +59,7 @@ internal sealed partial class PlayerDnaView : StackPanel
         Children.Add(filters);
         Children.Add(body);
         foreach (var box in new[] { position, role, scope })
-            box.SelectionChanged += (_, _) => Refresh();
+            box.SelectionChanged += (_, _) => { if (VisualRoot != null) Refresh(); };
         SizeChanged += (_, e) =>
         {
             bool next = e.NewSize.Width >= 1150;
@@ -68,6 +69,18 @@ internal sealed partial class PlayerDnaView : StackPanel
         };
         AttachedToVisualTree += (_, _) => Refresh();
         DetachedFromVisualTree += (_, _) => pending?.Cancel();
+    }
+
+    Action<PlayerRecord>? addToPlan;
+    IReadOnlySet<ulong>? excludedFromSearch;
+    internal void StartReplacement(PlanSlot slot, IReadOnlySet<ulong> excluded, Action<PlayerRecord> choose)
+    {
+        position.SelectedIndex = Array.IndexOf(positions, slot.Position);
+        role.SelectedIndex = Array.IndexOf(roles, slot.Role);
+        excludedFromSearch = excluded;
+        addToPlan = choose;
+        mode.SelectedIndex = 1;
+        searching = true;
     }
 
     static Grid Line(string columns, params Control[] items)

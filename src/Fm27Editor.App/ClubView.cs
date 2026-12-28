@@ -454,6 +454,8 @@ public sealed partial class MainWindow : IClubPanels
             saveBtn.IsEnabled = invalidTotal == 0 && (draft.CanSave || ((IClubPanels)this).HasPending(club));
     }
 
+    readonly System.Runtime.CompilerServices.ConditionalWeakTable<ClubDraft, PlannerState> plannerStates = new();
+
     void IClubPanels.BuildClub(ClubEntry club, ClubDraft draft)
     {
         clubRenderGeneration++;
@@ -570,6 +572,18 @@ public sealed partial class MainWindow : IClubPanels
 
         var crestImg = graphics.Image("club", club.Id, 72);
         clubScreen.Header.Content = UiKit.EntityBanner(club.Name ?? club.DisplayName, badges, null, crestImg);
+
+        if (selectedClubSection == ClubSection.SquadPlanner)
+        {
+            var pool = backend.Data?.Players ?? rows.OfType<PlayerRecord>().ToArray();
+            var squad = orderedTeams.Count == 0 ? Array.Empty<PlayerRecord>() :
+                SquadAdapter.ReadSquad(session, orderedTeams[0].Address, pool);
+            long? balance = values.TryGetValue(ClubField.TransferBudgetRemaining, out var amount) ? amount : null;
+            var state = plannerStates.GetOrCreateValue(draft);
+            var plan = state.Resolve(pool, squad, balance);
+            clubEditorPanel.Children.Add(new SquadPlannerView(this, plan, pool, OpenPlayerFromSquad));
+            return;
+        }
 
         if (HookClubSquadsView(club, orderedTeams, activeTeam, teamAddr)) return;
 

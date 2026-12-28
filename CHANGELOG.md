@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Squad Planner** — Open a club to try seven formations, choose roles and drag players onto the pitch. Pick a best XI, check cover and find replacements. Simulate injuries, signings and sales to compare the lineup, weekly wages and transfer budget without changing FM.
 - **Player DNA** — Compare up to three players using a radar chart, role scores and positional percentiles across all loaded leagues or the same league. Goalkeepers have their own comparison metrics.
 - **Find Similar** — Search for a similar playing style or an immediate replacement. Set age and asking-price limits, adjust the importance of attributes, position, feet and traits, then compare the strongest matches.
 - **Make a Wonderkid** — Open Tools on a player's Information page to boost attributes by position and optional role. Preview every increase alongside RCA, CA and PA. Apply to the draft, then save the edits together. Age and personality stay unchanged. History can undo the group.

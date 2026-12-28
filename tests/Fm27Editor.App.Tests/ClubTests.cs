@@ -123,7 +123,8 @@ public sealed class ClubTests
             [
                 ClubSection.Information,
                 ClubSection.Squads,
-                ClubSection.YouthIntake,     // FMRTE: right after Squads
+                ClubSection.SquadPlanner,
+                ClubSection.YouthIntake,
                 ClubSection.ClubVision,
                 ClubSection.Affiliations,
                 ClubSection.Kits,
@@ -139,6 +140,7 @@ public sealed class ClubTests
             [
                 "Information",
                 "Squads",
+                "Squad Planner",
                 "Youth Intake",
                 "Club Vision",
                 "Affiliations",

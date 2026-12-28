@@ -34,7 +34,7 @@ internal sealed partial class PlayerDnaView
         filters.Children.Add(criteria);
         filters.Children.Add(UiKit.Card(T("Search weights", "Trọng số tìm kiếm"), options,
             rightHeader: Label(source.DisplayName, UiKit.TextMuted)));
-        mode.SelectionChanged += (_, _) => Refresh();
+        mode.SelectionChanged += (_, _) => { if (searching) Refresh(); };
         foreach (var input in weights.Append(age).Append(price))
             input.TextChanged += (_, _) => { if (searching) Refresh(); };
     }
@@ -57,7 +57,9 @@ internal sealed partial class PlayerDnaView
         long? pounds = ceiling.HasValue ? CurrencySetting.FromDisplay(ceiling.Value) : null;
         bool replacement = mode.SelectedIndex == 1;
         await Task.Delay(160, token);
-        var results = await Task.Run(() => Dna.Find(source, rows.OfType<PlayerRecord>(), r, pos,
+        var pool = rows.OfType<PlayerRecord>();
+        if (excludedFromSearch is { } excluded) pool = pool.Where(p => !excluded.Contains(p.Address));
+        var results = await Task.Run(() => Dna.Find(source, pool, r, pos,
             replacement, factors, (int?)years, pounds, league, token), token);
         if (token.IsCancellationRequested) return;
         body.Content = results.Count == 0 ? Label(T("No matches. Try widening the filters.",
@@ -87,10 +89,15 @@ internal sealed partial class PlayerDnaView
             T("Biggest loss", "Chênh lệch kém nhất"), "#FB7185"));
         var compare = ActionButton(T("Compare", "So sánh"), () => { if (grid.SelectedItem is Match m) Include(m.Player); });
         var view = ActionButton(T("Open player", "Mở cầu thủ"), () => { if (grid.SelectedItem is Match m) open(m.Player); });
-        compare.IsEnabled = view.IsEnabled = false;
+        var sign = ActionButton(T("Add to plan", "Thêm vào kế hoạch"), () =>
+        {
+            if (grid.SelectedItem is Match m) addToPlan?.Invoke(m.Player);
+        });
+        sign.IsVisible = addToPlan != null;
+        sign.IsEnabled = compare.IsEnabled = view.IsEnabled = false;
         grid.SelectionChanged += (_, _) =>
         {
-            view.IsEnabled = grid.SelectedItem != null;
+            sign.IsEnabled = view.IsEnabled = grid.SelectedItem != null;
             compare.IsEnabled = grid.SelectedItem is Match m && selected.Count < 3 && selected.All(p => Dna.Compatible(p, m.Player));
         };
         if (selected.Count == 3) ToolTip.SetTip(compare, T("Remove a player in DNA first.", "Hãy bỏ bớt một cầu thủ ở DNA."));
@@ -105,6 +112,6 @@ internal sealed partial class PlayerDnaView
         });
         ToolGrid.SetItems(grid, results);
         var count = Label(T($"Top {results.Count} matches", $"{results.Count} cầu thủ phù hợp nhất"), UiKit.TextMuted);
-        return new StackPanel { Spacing = 6, Children = { Line("*,Auto,Auto", count, view, compare), grid } };
+        return new StackPanel { Spacing = 6, Children = { Line("*,Auto,Auto,Auto", count, view, compare, sign), grid } };
     }
 }
