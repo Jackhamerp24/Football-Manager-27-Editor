@@ -33,6 +33,12 @@ public class PlayerWageMassEditTests
         foreach (var change in plan) PlayerWageMassEdit.Apply(change, repo, writer);
         Assert.Equal(200100, BitConverter.ToInt32(memory.Read(contract1 + 0x20, 4)));
         Assert.Equal(60100, BitConverter.ToInt32(memory.Read(contract2 + 0x20, 4)));
+        var originalTeam = memory.Read(contract1 + 0x10, 8);
+        Assert.True(memory.TryWrite(contract1 + 0x10, BitConverter.GetBytes(123456UL)));
+        int beforeUndo = memory.Writes;
+        Assert.Throws<StaleObjectException>(() => PlayerWageMassEdit.Undo(plan[0], repo, writer));
+        Assert.Equal(beforeUndo, memory.Writes);
+        Assert.True(memory.TryWrite(contract1 + 0x10, originalTeam));
         foreach (var change in plan.Reverse()) PlayerWageMassEdit.Undo(change, repo, writer);
         Assert.Equal(200000, BitConverter.ToInt32(memory.Read(contract1 + 0x20, 4)));
         Assert.Equal(60000, BitConverter.ToInt32(memory.Read(contract2 + 0x20, 4)));

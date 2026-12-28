@@ -4,15 +4,15 @@ using Fm27Editor.Core.Transfer;
 
 namespace Fm27Editor.Core.Players;
 
-/// <summary>Shared validation for the measured three-club transfer of a player on loan.</summary>
+/// <summary>Shared validation for immediate moves and future transfers during a loan.</summary>
 internal static class LoanTransferSafety
 {
     internal sealed record Squad(ulong Begin, byte[] Items);
-    internal sealed record Snapshot(ulong HolderSlot, byte[] HolderBytes, ulong ParentTeam, ulong BorrowingTeam,
+    internal sealed record Snapshot(ulong HolderSlot, byte[] HolderBytes, ulong ParentTeam, ulong BorrowingTeam, ulong PlayingTeam,
         Squad ParentSquad, Squad BorrowingSquad, IReadOnlyList<PlannedWrite> Guards);
 
     internal static Snapshot Capture(IProcessMemory memory, OffsetProfile profile, ulong moduleBase, PlayerRecord player,
-        ulong contractAddress, ulong parentTeam, ulong buyingTeam, bool allowReserveSquad = false)
+        ulong contractAddress, ulong parentTeam, ulong buyingTeam, bool allowPurchase, ulong contractSenior)
     {
         var c = profile.Contract ?? throw new InvalidOperationException("Profile has no contract offsets");
         var t = profile.Team ?? throw new InvalidOperationException("Profile has no team offsets");
@@ -45,37 +45,60 @@ internal static class LoanTransferSafety
         if (BitConverter.ToUInt64(loanBytes, LoanCreator.ContractPerson) != owner.At(personOffset))
             throw new StaleObjectException("The loan contract belongs to another player");
         // A price agreed in the loan is not a completed purchase. Moving the player does not charge the borrower.
-        if (BitConverter.ToInt32(loanBytes, LoanEditor.BuyBackFee) != -1 ||
-            loanBytes[LoanCreator.PurchaseAfterMatchesByte] != 0xFE)
+        byte trigger = loanBytes[LoanCreator.PurchaseAfterMatchesByte];
+        // A move ends the loan, it does not exercise the old option or carry over its buy-back.
+        int price = BitConverter.ToInt32(loanBytes, LoanEditor.AgreedPrice);
+        int buyBack = BitConverter.ToInt32(loanBytes, LoanEditor.BuyBackFee);
+        if (price < -1 || buyBack < -1 || trigger is not (0xFE or 0xFF or >= 1 and <= 100) ||
+            (price == -1 && (trigger <= 100 || buyBack >= 0)))
             throw new InvalidOperationException("This loan's purchase terms have not been verified for a transfer");
         if (c.Clauses is not { } clauseOffset || clauseOffset < 0 || clauseOffset > loanBytes.Length - 24)
             throw new InvalidOperationException("The loan's contract clauses cannot be verified");
-        if (loanBytes.AsSpan(clauseOffset, 24).IndexOfAnyExcept((byte)0) >= 0)
+        // A loan can store a single pointer here. Do not interpret it as a normal contract's clause vector.
+        ulong terms = BitConverter.ToUInt64(loanBytes, clauseOffset);
+        if (loanBytes.AsSpan(clauseOffset + 8, 16).IndexOfAnyExcept((byte)0) >= 0)
             throw new InvalidOperationException("Transfers of loans with contract clauses have not been verified");
+        if (terms != 0)
+        {
+            // Ben Slimane has an empty first list. Sano and Vinagre have 12 bytes before
+            // the second list. Guard the opaque data without interpreting or copying it into the deal.
+            if (terms % 8 != 0 || terms > ulong.MaxValue - 48 || !memory.TryRead(terms, stackalloc byte[48]))
+                throw new InvalidOperationException("Transfers of loans with contract clauses have not been verified");
+            guards.AddRange(FutureTransferVectorSnapshot.Capture(memory, terms, 12, 64).Guards);
+            guards.AddRange(FutureTransferVectorSnapshot.Capture(memory, terms + 24, 8, 64).Guards);
+        }
 
         var playingTeam = Guard(owner.At(t.PlayerTeam), 8, "playing team");
         var employer = Guard(contractAddress + (ulong)c.Team, 8, "contract team");
         var senior = Guard(contractAddress + (ulong)seniorOffset, 8, "contract senior team");
-        ulong borrowingTeam = BitConverter.ToUInt64(playingTeam);
-        if (borrowingTeam == parentTeam || (!allowReserveSquad && borrowingTeam != loan.BorrowingTeamAddress) ||
-            BitConverter.ToUInt64(employer) != parentTeam || BitConverter.ToUInt64(senior) != parentTeam)
+        ulong playing = BitConverter.ToUInt64(playingTeam);
+        // Alavés / Istra: the playing pointer can still name the parent. Both rosters must prove membership.
+        ulong borrowingTeam = playing == parentTeam ? loan.BorrowingTeamAddress : playing;
+        if (contractSenior == 0 || borrowingTeam == parentTeam || BitConverter.ToUInt64(employer) != parentTeam ||
+            BitConverter.ToUInt64(senior) != contractSenior)
             throw new StaleObjectException("The player's teams changed while planning");
-        var borrowerClub = Guard(borrowingTeam + (ulong)c.TeamClub, 8, "borrowing club");
+        var borrowerClub = Guard(loan.BorrowingTeamAddress + (ulong)c.TeamClub, 8, "borrowing club");
         var buyerClub = Guard(buyingTeam + (ulong)c.TeamClub, 8, "buying club");
         if (BitConverter.ToUInt64(borrowerClub) == 0 || BitConverter.ToUInt64(buyerClub) == 0)
             throw new StaleObjectException("The borrowing or buying club could not be verified");
-        if (borrowerClub.AsSpan().SequenceEqual(buyerClub))
+        if (borrowerClub.AsSpan().SequenceEqual(buyerClub) &&
+            !(allowPurchase && buyingTeam == loan.BorrowingTeamAddress))
             throw new InvalidOperationException("A transfer to the borrowing club has not been verified");
-        var parent = GuardSquad(memory, profile, moduleBase, guards, parentTeam, "parent", allowEmpty: allowReserveSquad);
+        var parent = GuardSquad(memory, profile, moduleBase, guards, parentTeam, "parent", allowEmpty: true);
         var borrowing = GuardSquad(memory, profile, moduleBase, guards, borrowingTeam, "borrowing");
-        // Immediate moves can remove a verified reserve entry. Recalls still require senior squads.
-        if (allowReserveSquad && (Count(parent.Items, player.Address) == 0 || borrowingTeam != loan.BorrowingTeamAddress))
+        bool reserveContract = contractSenior != parentTeam;
+        ulong parentClub = BitConverter.ToUInt64(Guard(parentTeam + (ulong)c.TeamClub, 8, "parent club"));
+        ulong borrower = BitConverter.ToUInt64(borrowerClub);
+        if (parentClub == 0 || parentClub == borrower || parentClub == BitConverter.ToUInt64(buyerClub))
+            throw new StaleObjectException("Invalid parent club");
+        if (reserveContract || Count(parent.Items, player.Address) == 0 || borrowingTeam != loan.BorrowingTeamAddress)
         {
-            ulong parentClub = BitConverter.ToUInt64(Guard(parentTeam + (ulong)c.TeamClub, 8, "parent club"));
-            ulong borrower = BitConverter.ToUInt64(borrowerClub);
-            if (parentClub == 0 || parentClub == borrower || parentClub == BitConverter.ToUInt64(buyerClub))
-                throw new StaleObjectException("Invalid parent club");
-            if (Count(parent.Items, player.Address) == 0)
+            if (reserveContract)
+            {
+                // Registration and the actual playing squad can be different reserves of the same club.
+                (parentTeam, parent) = ResolveReserve(parentClub, contractSenior, parentTeam);
+            }
+            else if (Count(parent.Items, player.Address) == 0)
                 (parentTeam, parent) = ResolveReserve(parentClub, parentTeam);
             if (borrowingTeam != loan.BorrowingTeamAddress)
             {
@@ -85,7 +108,7 @@ internal static class LoanTransferSafety
             }
         }
 
-        (ulong Team, Squad Squad) ResolveReserve(ulong club, ulong seniorTeam)
+        (ulong Team, Squad Squad) ResolveReserve(ulong club, ulong seniorTeam, ulong requiredTeam = 0)
         {
             if (profile.Club is not { Lists: { } lists } layout ||
                 BitConverter.ToUInt64(Guard(club, 8, "club identity")) != moduleBase + layout.ClubVtableRva)
@@ -93,28 +116,58 @@ internal static class LoanTransferSafety
             var roster = FutureTransferVectorSnapshot.Capture(memory, club + (ulong)lists.Teams, 8, 128);
             guards.AddRange(roster.Guards);
             var items = roster.Items;
-            if (items.Length < 16 || BitConverter.ToUInt64(items) != seniorTeam)
+            if (items.Length < 8 || BitConverter.ToUInt64(items) != seniorTeam)
                 throw new StaleObjectException("The player's teams changed while planning");
             var seen = new HashSet<ulong>();
             (ulong Team, Squad Squad)? result = null;
-            for (int i = 0; i < items.Length; i += 8)
+            void CheckTeams(byte[] entries, ulong expectedClub)
             {
-                ulong team = BitConverter.ToUInt64(items, i);
-                if (team == 0 || !seen.Add(team) ||
-                    BitConverter.ToUInt64(Guard(team + (ulong)c.TeamClub, 8, "reserve club")) != club)
-                    throw new StaleObjectException("Invalid reserve team membership");
-                var squad = GuardSquad(memory, profile, moduleBase, guards, team, "reserve", allowEmpty: true);
-                int matches = Count(squad.Items, player.Address);
-                if (matches == 0) continue;
-                if (i == 0 || matches != 1 || result != null)
-                    throw new StaleObjectException("Ambiguous loan squad membership");
-                result = (team, squad);
+                for (int i = 0; i < entries.Length; i += 8)
+                {
+                    ulong team = BitConverter.ToUInt64(entries, i);
+                    if (team == 0 || !seen.Add(team) ||
+                        BitConverter.ToUInt64(Guard(team + (ulong)c.TeamClub, 8, "reserve club")) != expectedClub)
+                        throw new StaleObjectException("Invalid reserve team membership");
+                    var squad = GuardSquad(memory, profile, moduleBase, guards, team, "reserve", allowEmpty: true);
+                    int matches = Count(squad.Items, player.Address);
+                    if (matches == 0) continue;
+                    if ((team == seniorTeam && requiredTeam == 0) || matches != 1 || result != null)
+                        throw new StaleObjectException("Ambiguous loan squad membership");
+                    result = (team, squad);
+                }
+            }
+
+            CheckTeams(items, club);
+            if (requiredTeam != 0 && !seen.Contains(requiredTeam))
+                throw new StaleObjectException("The contract reserve team changed");
+            if (result != null) return result.Value;
+
+            // FC Porto B, Madrid C and German II squads can have their own club records.
+            // Follow only direct reserve affiliations, never names or unrelated feeder agreements.
+            var links = FutureTransferVectorSnapshot.Capture(memory, club + (ulong)lists.Affiliations, 8, 128);
+            guards.AddRange(links.Guards);
+            var addresses = links.Items;
+            for (int i = 0; i < addresses.Length; i += 8)
+            {
+                ulong at = BitConverter.ToUInt64(addresses, i);
+                if (at == 0) continue;
+                var link = Guard(at, lists.AffiliationSize, "reserve affiliation");
+                if (link[lists.AffiliationType] is not (4 or 5 or 8) || BitConverter.ToUInt64(link, lists.Parent) != club)
+                    continue;
+                ulong affiliate = BitConverter.ToUInt64(link, lists.Feeder);
+                if (affiliate == 0 || affiliate == club ||
+                    BitConverter.ToUInt64(Guard(affiliate, 8, "reserve affiliate")) != moduleBase + layout.ClubVtableRva)
+                    throw new StaleObjectException("Invalid reserve club");
+                var teams = FutureTransferVectorSnapshot.Capture(memory, affiliate + (ulong)lists.Teams, 8, 128);
+                guards.AddRange(teams.Guards);
+                CheckTeams(teams.Items, affiliate);
             }
             return result ?? throw new StaleObjectException("The player is not uniquely present in both loan squads");
         }
-        if (Count(parent.Items, player.Address) != 1 || Count(borrowing.Items, player.Address) != 1)
+        if (parentTeam == borrowingTeam || parentTeam == buyingTeam ||
+            Count(parent.Items, player.Address) != 1 || Count(borrowing.Items, player.Address) != 1)
             throw new StaleObjectException("The player is not uniquely present in both loan squads");
-        return new(holderSlot, holderBytes, parentTeam, borrowingTeam, parent, borrowing, guards);
+        return new(holderSlot, holderBytes, parentTeam, borrowingTeam, playing, parent, borrowing, guards);
     }
 
     internal static Squad GuardSquad(IProcessMemory memory, OffsetProfile profile, ulong moduleBase,

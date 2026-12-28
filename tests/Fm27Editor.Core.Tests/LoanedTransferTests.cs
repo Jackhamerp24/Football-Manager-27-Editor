@@ -107,6 +107,19 @@ public sealed class LoanedTransferTests
                 [.. BitConverter.GetBytes(list), .. BitConverter.GetBytes(list + 16), .. BitConverter.GetBytes(list + 16)]));
             MakeTeam(ReserveTeam, ParentClub, ReserveSquad, [Player, Other]);
         }
+        public TransferPlan ReserveContractPurchase()
+        {
+            var borrower = new ClubEntry(BorrowClub, 3, "Borrower", null, BorrowFinance,
+                [new TeamEntry(BorrowTeam, BorrowClub, BorrowSquad, 3, 4, true)]);
+            var seller = Parent with { Teams = [.. Parent.Teams, new TeamEntry(ReserveTeam, ParentClub, ReserveSquad, 2, 4, false)] };
+            return Service.Plan(Record, [seller, borrower], borrower, 0);
+        }
+        public TransferPlan Purchase()
+        {
+            var borrower = new ClubEntry(BorrowClub, 3, "Borrower", null, BorrowFinance,
+                [new TeamEntry(BorrowTeam, BorrowClub, BorrowSquad, 3, 4, true)]);
+            return Service.Plan(Record, [Parent, borrower], borrower, 0);
+        }
         public TransferPlan Plan() => Service.Plan(Record, [Parent, Buyer], Buyer, 51284922);
         public ulong Allocate(int length) { ulong address = nextAllocation; nextAllocation += 0x1000; Memory.Map(address, length); return address; }
     }
@@ -283,7 +296,7 @@ public sealed class LoanedTransferTests
     }
 
     [Fact]
-    public void Loan_with_contract_clauses_is_refused_without_writing()
+    public void Unreadable_loan_terms_are_refused_without_writing()
     {
         var w = new World("27.0.1+2494687-gamepass.json");
         Assert.True(w.Memory.TryWrite(Loan + 0x68, BitConverter.GetBytes(0x12340000UL)));
@@ -367,13 +380,329 @@ public sealed class LoanedTransferTests
     }
 
     [Fact]
-    public void Future_transfer_to_the_borrowing_club_is_refused_without_writing()
+    public void Future_purchase_by_the_borrower_recalls_immediately_like_IGE()
     {
         var w = new World("27.0.1+2503222-steam.json", CoulibalyLoan);
         int writes = w.Memory.Writes;
         var creator = new FutureTransferCreator(w.Memory, w.Profile, Module);
-        Assert.Throws<InvalidOperationException>(() => creator.Prepare(w.Record, BorrowTeam, 1000000, new(2026, 12, 15), new(2026, 12, 17)));
+        var plan = creator.Prepare(w.Record, BorrowTeam, 1000000, new(2026, 12, 15), new(2027, 1, 1));
         Assert.Equal(writes, w.Memory.Writes);
+        creator.Apply(plan, w.Allocate);
+        Assert.Equal(ParentTeam, w.Q(Player + 0x130));
+        Assert.Equal(0UL, w.Q(Player + 0x338));
+        Assert.Equal(BorrowSquad + 16, w.Q(BorrowTeam + 0x40));
+        var proposals = new TransferProposalReader(w.Memory, w.Profile, Module).Read(w.Record);
+        var future = Assert.Single(new FutureTransferReader(w.Memory, w.Profile, Module).Read(w.Record, proposals));
+        Assert.Equal(new DateOnly(2027, 1, 1), future.Date);
+        Assert.Equal(1000000, future.Offer.Value);
+    }
+
+    [Theory]
+    [InlineData("27.2.1+2536568-steam.json")]
+    [InlineData("27.2.1+2536568-gamepass.json")]
+    public void Purchase_keeps_the_same_borrower_slot_and_moves_payroll_once(string profile)
+    {
+        var w = new World(profile);
+        var squad = w.Memory.Read(BorrowSquad, 32);
+        var plan = w.Purchase();
+        Assert.False(plan.NeedsAllocation);
+        Assert.Equal(3, plan.DestinationCountAfter);
+        w.Service.Apply(plan);
+        Assert.Equal(squad, w.Memory.Read(BorrowSquad, 32));
+        Assert.Equal(BorrowSquad + 24, w.Q(BorrowTeam + 0x40));
+        Assert.Equal(ParentSquad + 8, w.Q(ParentTeam + 0x40));
+        Assert.Equal(Other, w.Q(ParentSquad));
+        Assert.Equal(0UL, w.Q(Player + 0x338));
+        Assert.Equal(BorrowTeam, w.Q(Player + 0x130));
+        Assert.Equal(BorrowTeam, w.Q(Contract + 0x10));
+        Assert.Equal(BorrowTeam, w.Q(Contract + 0x18));
+        Assert.Equal(1003000, BitConverter.ToInt32(w.Memory.Read(BorrowFinance + 0x810, 4)));
+        Assert.Equal(997000, BitConverter.ToInt32(w.Memory.Read(ParentFinance + 0x810, 4)));
+    }
+
+    [Fact]
+    public void Future_purchase_returns_to_the_existing_parent_reserve_slot()
+    {
+        var w = new World("27.2.1+2536568-gamepass.json");
+        w.MoveParentEntryToReserves();
+        var creator = new FutureTransferCreator(w.Memory, w.Profile, Module);
+        var plan = creator.Prepare(w.Record, BorrowTeam, 1000000, new(2026, 12, 15), new(2027, 1, 1));
+        Assert.True(plan.EndsLoanNow);
+        Assert.Equal(ParentTeam, plan.Seller);
+        var reserve = w.Memory.Read(ReserveSquad, 16);
+        creator.Apply(plan, w.Allocate);
+        Assert.Equal(ReserveTeam, w.Q(Player + 0x130));
+        Assert.Equal(reserve, w.Memory.Read(ReserveSquad, 16));
+        Assert.Equal(ParentSquad + 16, w.Q(ParentTeam + 0x40));
+        Assert.Equal(BorrowSquad + 16, w.Q(BorrowTeam + 0x40));
+    }
+
+    [Fact]
+    public void Future_purchase_refuses_a_changed_parent_club_before_recall()
+    {
+        var w = new World("27.2.1+2536568-steam.json");
+        var creator = new FutureTransferCreator(w.Memory, w.Profile, Module);
+        var plan = creator.Prepare(w.Record, BorrowTeam, 0, new(2026, 12, 15), new(2027, 1, 1));
+        Assert.True(w.Memory.TryWrite(ParentTeam + (ulong)w.Profile.Contract!.TeamClub, BitConverter.GetBytes(BuyerClub)));
+        int writes = w.Memory.Writes;
+        Assert.Throws<StaleObjectException>(() => creator.Apply(plan, w.Allocate));
+        Assert.Equal(writes, w.Memory.Writes);
+    }
+
+    [Fact]
+    public void Parent_playing_pointer_does_not_duplicate_a_verified_borrower_slot()
+    {
+        var w = new World("27.2.1+2536568-steam.json");
+        Assert.True(w.Memory.TryWrite(Player + 0x130, BitConverter.GetBytes(ParentTeam)));
+        w.Service.Apply(w.Purchase());
+        Assert.Equal(BorrowTeam, w.Q(Player + 0x130));
+        Assert.Equal(BorrowSquad + 24, w.Q(BorrowTeam + 0x40));
+        Assert.Equal(ParentSquad + 8, w.Q(ParentTeam + 0x40));
+    }
+
+    [Fact]
+    public void Reserve_contract_with_one_senior_entry_removes_only_that_entry()
+    {
+        var w = new World("27.2.1+2536568-steam.json");
+        w.MoveParentEntryToReserves();
+        Assert.True(w.Memory.TryWrite(Contract + 0x10, BitConverter.GetBytes(ReserveTeam)));
+        Assert.True(w.Memory.TryWrite(ParentSquad, BitConverter.GetBytes(Player)));
+        Assert.Throws<StaleObjectException>(() => w.ReserveContractPurchase());
+        Assert.True(w.Memory.TryWrite(ReserveSquad, BitConverter.GetBytes(Other + 32)));
+        w.Service.Apply(w.ReserveContractPurchase());
+        Assert.Equal(ParentSquad + 8, w.Q(ParentTeam + 0x40));
+        Assert.Equal(ReserveSquad + 16, w.Q(ReserveTeam + 0x40));
+    }
+
+    [Fact]
+    public void Loan_terms_holder_is_guarded_and_never_copied_or_rewritten()
+    {
+        var w = new World("27.2.1+2536568-steam.json");
+        const ulong terms = 0x71001000, list = 0x71002000;
+        var header = w.Memory.Map(terms, 48);
+        const ulong first = 0x71003000;
+        w.Memory.Map(first, 12);
+        BitConverter.GetBytes(first).CopyTo(header, 0);
+        BitConverter.GetBytes(first + 12).CopyTo(header, 8);
+        BitConverter.GetBytes(first + 12).CopyTo(header, 16);
+        BitConverter.GetBytes(list).CopyTo(header, 24);
+        BitConverter.GetBytes(list + 8).CopyTo(header, 32);
+        BitConverter.GetBytes(list + 8).CopyTo(header, 40);
+        w.Memory.Map(list, 8);
+        Assert.True(w.Memory.TryWrite(Loan + 0x68, BitConverter.GetBytes(terms)));
+        var plan = w.Purchase();
+        Assert.True(w.Memory.TryWrite(list, BitConverter.GetBytes(Other)));
+        int writes = w.Memory.Writes;
+        Assert.Throws<StaleObjectException>(() => w.Service.Apply(plan));
+        Assert.Equal(writes, w.Memory.Writes);
+        w.Service.Apply(w.Purchase());
+        Assert.Equal(terms, w.Q(Loan + 0x68));
+        Assert.Equal(Other, w.Q(list));
+    }
+
+    [Theory]
+    [InlineData(25, -1)]
+    [InlineData(100, -1)]
+    [InlineData(254, 3000000)]
+    [InlineData(255, -1)]
+    public void Future_purchase_with_terms_rechecks_price_before_recall(int trigger, int buyback)
+    {
+        var w = new World("27.2.1+2536568-steam.json");
+        Assert.True(w.Memory.TryWrite(Loan + 0xC0, BitConverter.GetBytes(18000000)));
+        Assert.True(w.Memory.TryWrite(Loan + 0xC8, BitConverter.GetBytes(buyback)));
+        Assert.True(w.Memory.TryWrite(Loan + 0xF7, [(byte)trigger]));
+        var creator = new FutureTransferCreator(w.Memory, w.Profile, Module);
+        var plan = creator.Prepare(w.Record, BorrowTeam, 0, new(2026, 12, 15), new(2027, 1, 1));
+        Assert.True(w.Memory.TryWrite(Loan + 0xC0, BitConverter.GetBytes(100)));
+        int writes = w.Memory.Writes;
+        Assert.Throws<StaleObjectException>(() => creator.Apply(plan, w.Allocate));
+        Assert.Equal(writes, w.Memory.Writes);
+        Assert.Equal(Holder, w.Q(Player + 0x338));
+    }
+
+    [Fact]
+    public void Loan_purchase_ends_the_old_terms_without_exercising_them()
+    {
+        var w = new World("27.2.1+2536568-steam.json");
+        Assert.True(w.Memory.TryWrite(Loan + 0xC0, BitConverter.GetBytes(-1)));
+        Assert.True(w.Memory.TryWrite(Loan + 0xF7, [255]));
+        Assert.Equal(3, w.Purchase().DestinationCountAfter);
+        Assert.True(w.Memory.TryWrite(Loan + 0xC0, BitConverter.GetBytes(20000000)));
+        Assert.Equal(3, w.Purchase().DestinationCountAfter);
+        Assert.True(w.Memory.TryWrite(Loan + 0xF7, [17]));
+        Assert.Equal(3, w.Purchase().DestinationCountAfter);
+        Assert.True(w.Memory.TryWrite(Loan + 0xF7, [179]));
+        Assert.Throws<InvalidOperationException>(() => w.Purchase());
+    }
+
+    [Theory]
+    [InlineData("27.2.1+2536568-steam.json")]
+    [InlineData("27.2.1+2536568-gamepass.json")]
+    public void Borrower_buying_a_reserve_promotes_once_and_rejects_duplicates(string profile)
+    {
+        var w = new World(profile);
+        w.PlayForBorrowerReserves(false);
+        var plan = w.Purchase();
+        Assert.Equal(4, plan.DestinationCountAfter);
+        w.Service.Apply(plan);
+        Assert.Equal(ReserveSquad + 8, w.Q(ReserveTeam + 0x40));
+        Assert.Equal(Other, w.Q(ReserveSquad));
+        Assert.Equal(BorrowSquad + 32, w.Q(BorrowTeam + 0x40));
+        Assert.Equal(Player, w.Q(BorrowSquad + 24));
+        Assert.Equal(BorrowTeam, w.Q(Player + 0x130));
+        Assert.Equal(ParentSquad + 8, w.Q(ParentTeam + 0x40));
+        var duplicate = new World(profile);
+        duplicate.PlayForBorrowerReserves(true);
+        int before = duplicate.Memory.Writes;
+        Assert.Throws<StaleObjectException>(() => duplicate.Purchase());
+        Assert.Equal(before, duplicate.Memory.Writes);
+    }
+
+    [Fact]
+    public void Verified_parent_reserve_contract_can_be_bought_without_touching_the_senior_squad()
+    {
+        var w = new World("27.2.1+2536568-gamepass.json");
+        w.MoveParentEntryToReserves();
+        Assert.True(w.Memory.TryWrite(Contract + 0x10, BitConverter.GetBytes(ReserveTeam)));
+        var senior = w.Memory.Read(ParentSquad, 32);
+        var plan = w.ReserveContractPurchase();
+        Assert.True(w.Memory.TryWrite(ReserveTeam + 0x30, BitConverter.GetBytes(BuyerClub)));
+        int count = w.Memory.Writes;
+        Assert.Throws<StaleObjectException>(() => w.Service.Apply(plan));
+        Assert.Equal(count, w.Memory.Writes);
+        Assert.True(w.Memory.TryWrite(ReserveTeam + 0x30, BitConverter.GetBytes(ParentClub)));
+        w.Service.Apply(plan);
+        Assert.Equal(senior, w.Memory.Read(ParentSquad, 32));
+        Assert.Equal(Other, w.Q(ReserveSquad));
+        Assert.Equal(ReserveSquad + 8, w.Q(ReserveTeam + 0x40));
+        Assert.Equal(BorrowTeam, w.Q(Contract + 0x10));
+        Assert.Equal(BorrowTeam, w.Q(Contract + 0x18));
+    }
+
+    [Theory]
+    [InlineData(4)]
+    [InlineData(5)]
+    [InlineData(8)]
+    public void Separate_reserve_club_requires_a_direct_unchanged_affiliation(byte type)
+    {
+        var w = new World("27.2.1+2536568-steam.json");
+        w.MoveParentEntryToReserves();
+        const ulong affiliate = 0x76000000, links = 0x76001000, link = 0x76002000;
+        void Put(ulong at, ulong value) => Assert.True(w.Memory.TryWrite(at, BitConverter.GetBytes(value)));
+        void Vector(ulong at, ulong item)
+        {
+            Put(at,item);
+            Put(at+8,item+8);
+            Put(at+16,item+8);
+        }
+        w.Memory.Map(affiliate, 0x300);
+        Put(affiliate, Module + w.Profile.Club!.ClubVtableRva);
+        Vector(ParentClub + 0x18, 0x73000000);
+        Vector(affiliate + 0x18, 0x73000008);
+        Put(ReserveTeam + 0x30, affiliate);
+        w.Memory.Map(links, 8);
+        w.Memory.Map(link, 0x38);
+        Vector(ParentClub + 0x118, links);
+        Put(links, link);
+        Put(link, ParentClub);
+        Put(link + 8, affiliate);
+        Assert.Throws<StaleObjectException>(() => w.Purchase());
+        Assert.True(w.Memory.TryWrite(link + 0x30, [type]));
+        var plan = w.Purchase();
+        Put(link, BuyerClub);
+        int before = w.Memory.Writes;
+        Assert.Throws<StaleObjectException>(() => w.Service.Apply(plan));
+        Assert.Equal(before, w.Memory.Writes);
+        Put(link, ParentClub);
+        w.Service.Apply(plan);
+        Assert.Equal(ReserveSquad + 8, w.Q(ReserveTeam + 0x40));
+        Assert.Equal(Other, w.Q(ReserveSquad));
+        Assert.Equal(ParentSquad + 16, w.Q(ParentTeam + 0x40));
+        Assert.Equal(Player, w.Q(BorrowSquad + 8));
+    }
+
+    [Fact]
+    public void Free_purchase_preserves_a_negative_budget_and_checks_the_reviewed_wage()
+    {
+        var w = new World("27.2.1+2536568-steam.json");
+        Assert.True(w.Memory.TryWrite(BorrowFinance + 0x7C4, BitConverter.GetBytes(-25000)));
+        var plan = w.Purchase();
+        Assert.True(w.Memory.TryWrite(Contract + 0x20, BitConverter.GetBytes(3001)));
+        int before = w.Memory.Writes;
+        Assert.Throws<StaleObjectException>(() => w.Service.Apply(plan));
+        Assert.Equal(before, w.Memory.Writes);
+        Assert.True(w.Memory.TryWrite(Contract + 0x20, BitConverter.GetBytes(3000)));
+        w.Service.Apply(plan);
+        Assert.Equal(-25000, BitConverter.ToInt32(w.Memory.Read(BorrowFinance + 0x7C4, 4)));
+    }
+
+    [Fact]
+    public void Purchase_refuses_duplicate_or_stale_borrower_before_writing()
+    {
+        var w = new World("27.2.1+2536568-steam.json");
+        var plan = w.Purchase();
+        Assert.True(w.Memory.TryWrite(BorrowSquad, BitConverter.GetBytes(Player)));
+        int writes = w.Memory.Writes;
+        Assert.Throws<StaleObjectException>(() => w.Service.Apply(plan));
+        Assert.Throws<StaleObjectException>(() => w.Purchase());
+        Assert.Equal(writes, w.Memory.Writes);
+    }
+
+    [Fact]
+    public void Failed_purchase_restores_loan_membership_payroll_and_contract()
+    {
+        var w = new World("27.2.1+2536568-steam.json");
+        var memory = new FailOnceAt(w.Memory, Contract + 0x18);
+        var service = new TransferService(memory, w.Profile, Module);
+        var regions = new (ulong at, int size)[] { (Player,0x700), (ParentSquad,32), (BorrowSquad,32),
+            (ParentTeam,0x100), (BorrowTeam,0x100), (ParentFinance,0x900), (BorrowFinance,0x900), (Contract,0x100) };
+        byte[] Snapshot() => regions.SelectMany(r => w.Memory.Read(r.at, r.size)).ToArray();
+        var before = Snapshot();
+        Assert.Throws<MemoryAccessException>(() => service.Apply(w.Purchase()));
+        Assert.Equal(before, Snapshot());
+    }
+
+    [Theory]
+    [InlineData("27.2.1+2536568-steam.json")]
+    [InlineData("27.2.1+2536568-gamepass.json")]
+    public void Immediate_purchase_supersedes_a_dated_move_in_one_undo_group(string profile)
+    {
+        var w = new World(profile, CoulibalyLoan);
+        var memory = w.Memory;
+        var beforeTeam = memory.Read(BorrowTeam, 0x100);
+        var beforeSquad = memory.Read(BorrowSquad, 32);
+        var creator = new FutureTransferCreator(memory, w.Profile, Module);
+        int id = creator.Apply(creator.Prepare(w.Record, BuyerTeam, 20000000, new(2026,12,15), new(2027,1,1)), w.Allocate);
+        // Recreate the concurrent live loan and scheduled transfer observed in FM.
+        Assert.True(memory.TryWrite(BorrowTeam, beforeTeam));
+        Assert.True(memory.TryWrite(BorrowSquad, beforeSquad));
+        Assert.True(memory.TryWrite(Player + 0x338, BitConverter.GetBytes(Holder)));
+        Assert.True(memory.TryWrite(Player + 0x130, BitConverter.GetBytes(BorrowTeam)));
+        var plan = w.Purchase();
+        Assert.Equal(id, plan.ReplacedTransfer?.Offer.Id);
+        var journal = new Fm27Editor.Core.History.ChangeJournal();
+        var observed = new Observed(memory, journal);
+        ulong Allocate(int length)
+        {
+            ulong at = w.Allocate(length);
+            journal.NoteAllocation(at, length);
+            return at;
+        }
+        var reader = new FutureTransferReader(memory, w.Profile, Module);
+        var offers = new TransferProposalReader(memory, w.Profile, Module);
+        using (journal.Begin("Player", "Loan", "Purchase"))
+            new TransferService(observed, w.Profile, Module).ApplyWithRecord(plan, new(2026,12,15), Allocate);
+        Assert.Empty(reader.Read(w.Record, offers.Read(w.Record)));
+        Assert.Contains(offers.Read(w.Record), x => x.Id == id && x.Status == 16);
+        Assert.Contains(offers.Read(w.Record), x => x.Id != id && x.Status == 20);
+        Assert.DoesNotContain(id, reader.OfferContracts(w.Record).Keys);
+        Assert.Equal(0UL, w.Q(Player + 0x338));
+        Assert.Empty(journal.Undo(Assert.Single(journal.Groups), memory).Errors);
+        Assert.Equal(Holder, w.Q(Player + 0x338));
+        Assert.Equal(ParentTeam, w.Q(Contract + 0x10));
+        Assert.Equal(beforeSquad, memory.Read(BorrowSquad, 32));
+        Assert.Equal(19, Assert.Single(reader.Read(w.Record, offers.Read(w.Record))).Offer.Status);
+        Assert.Contains(id, reader.OfferContracts(w.Record).Keys);
     }
 
     sealed class FailOnceAt(FakeMemory inner, ulong address) : IProcessMemory

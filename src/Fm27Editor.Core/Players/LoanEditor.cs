@@ -129,7 +129,9 @@ public sealed class LoanEditor(IProcessMemory memory, OffsetProfile profile, ulo
     /// loan holder pointer. Every write carries the bytes it expects to find, so <see cref="ApplyRecall"/> refuses a
     /// plan whose objects changed in between.
     /// </summary>
-    public LoanRecallPlan PlanRecall(PlayerRecord player)
+    public LoanRecallPlan PlanRecall(PlayerRecord player) => PlanRecall(player, null);
+
+    internal LoanRecallPlan PlanRecall(PlayerRecord player, LoanTransferSafety.Snapshot? verified)
     {
         if (profile.FutureTransfers is not { CurrentLoanHolder: { } holderOffset }) throw new InvalidOperationException("Profile has no current loan offset");
         var owner = PersonOwner.Of(player, profile);
@@ -142,6 +144,12 @@ public sealed class LoanEditor(IProcessMemory memory, OffsetProfile profile, ulo
         ulong playingSlot = owner.At(T.PlayerTeam);
         if (!Q(playingSlot, out var borrowing) || !IsTeam(borrowing))
             throw new StaleObjectException("The playing team is missing or is no longer a team object");
+        if (verified != null)
+        {
+            if (verified.PlayingTeam != borrowing) throw new StaleObjectException("The playing team changed while planning");
+            parent = verified.ParentTeam;
+            borrowing = verified.BorrowingTeam;
+        }
         if (borrowing == parent) throw new InvalidOperationException("The player already plays for his contract team");
         ulong slot = owner.At(holderOffset);
         if (!Q(slot, out var holder) || holder == 0) throw new InvalidOperationException("The player has no active loan");

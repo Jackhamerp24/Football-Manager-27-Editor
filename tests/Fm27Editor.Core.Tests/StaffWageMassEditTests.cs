@@ -47,6 +47,16 @@ public class StaffWageMassEditTests
         old2[0x20..0x24].CopyTo(actual2, 0x20);
         Assert.Equal(old1, actual1);
         Assert.Equal(old2, actual2);
+        // Same person, address and pay, but FM has installed a new job at that address.
+        foreach (var offset in new[] { 8, 0x10, 0x26, 0x48 })
+        {
+            var old = memory.Read(contract1 + (ulong)offset, 1);
+            Assert.True(memory.TryWrite(contract1 + (ulong)offset, [(byte)(old[0] ^ 1)]));
+            int count = memory.Writes;
+            Assert.Throws<StaleObjectException>(() => StaffWageMassEdit.Undo(plan.Changes[0], repo, access));
+            Assert.Equal(count, memory.Writes);
+            Assert.True(memory.TryWrite(contract1 + (ulong)offset, old));
+        }
         foreach (var change in plan.Changes.Reverse()) StaffWageMassEdit.Undo(change, repo, access);
         Assert.Equal(old1, memory.Read(contract1, 0xC4));
         Assert.Equal(old2, memory.Read(contract2, 0xC4));

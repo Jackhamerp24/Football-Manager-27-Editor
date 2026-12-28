@@ -37,6 +37,9 @@ public readonly record struct InMatchResult(int PlayersChanged, int CopiesChange
 public sealed class InMatchAbility(IProcessMemory memory, OffsetProfile profile, ulong moduleBase)
 {
     readonly InMatchOffsets offsets = profile.InMatch ?? throw new NotSupportedException("In-match editing is unavailable on this game build");
+    // Healing both sides can temporarily erase the only sign of a running simulation (fatigue).
+    // Use the last active replica only to break a tie among currently validated copies.
+    ulong lastActiveFixture;
     readonly int firstAttribute = profile.Attributes.Values.Min();
     readonly int firstPosition = profile.Positions.Values.Min();
 
@@ -103,8 +106,13 @@ public sealed class InMatchAbility(IProcessMemory memory, OffsetProfile profile,
                 else if (condU16 < initialU16)
                     tier2++;
             }
-            if (tier2 > 0) return replica;
-            firstTier1 ??= tier1 > 0 ? replica : null;
+            if (tier2 > 0)
+            {
+                lastActiveFixture = replica[0].Fixture;
+                return replica;
+            }
+            if (tier1 > 0 && (firstTier1 == null || replica[0].Fixture == lastActiveFixture))
+                firstTier1 = replica;
         }
         return firstTier1 ?? replicas.FirstOrDefault();
     }
@@ -194,6 +202,42 @@ public sealed class InMatchAbility(IProcessMemory memory, OffsetProfile profile,
         return verified;
     }
 
+    public const string InvalidFitness = "The match condition layout could not be verified";
+
+    // A valid-looking 0–10000 value can still be sharpness. Compare distinct people,
+    // not simulation replicas. Uniform values after a heal or a mass edit prove nothing.
+    public readonly record struct FitnessEvidence(int Compared, int Fitness, int Sharpness, int DistinctSharpness)
+    {
+        public bool LooksLikeSharpness => Sharpness >= 5 && DistinctSharpness >= 3 && Sharpness * 4 >= Compared * 3 && Fitness == 0;
+    }
+
+    public FitnessEvidence InspectFitness(InMatchFixture fixture)
+    {
+        var fields = new PlayerFieldAccess(memory, profile, moduleBase);
+        if (!fields.IsMapped(PlayerField.Condition) || !fields.IsMapped(PlayerField.MatchSharpness)) return default;
+        int compared = 0, fitness = 0, sharpness = 0;
+        var differentValues = new HashSet<ushort>();
+        Span<byte> bytes = stackalloc byte[2];
+        foreach (var copy in fixture.Copies.DistinctBy(c => c.Player.Id).Take(32))
+        {
+            if (!memory.TryRead(At(copy, offsets.InitialCondition), bytes)) continue;
+            ushort initial = BinaryPrimitives.ReadUInt16LittleEndian(bytes);
+            var condition = fields.Read(copy.Player, PlayerField.Condition);
+            var sharp = fields.Read(copy.Player, PlayerField.MatchSharpness);
+            if (condition is not (> 0 and <= 10000) || sharp is not (> 0 and <= 10000) || sharp == condition) continue;
+            compared++;
+            if (initial == condition) fitness++;
+            if (initial == sharp)
+            {
+                sharpness++;
+                differentValues.Add(initial);
+            }
+        }
+        Diagnostics.FlightRecorder.Current?.Log("match",
+            $"fitness check: distinct players={compared}, condition matches={fitness}, sharpness matches={sharpness}");
+        return new(compared, fitness, sharpness, differentValues.Count);
+    }
+
     public InMatchResult Apply(InMatchFixture fixture, IReadOnlySet<int> playerIds, InMatchChanges changes,
         PlayerPosition? position = null, int minimumFamiliarity = 18)
     {
@@ -221,6 +265,8 @@ public sealed class InMatchAbility(IProcessMemory memory, OffsetProfile profile,
             runs.Add((fields[start].Offset, fields[start..end]));
             start = end;
         }
+        if (changes.ConditionPercent.HasValue && InspectFitness(fixture).LooksLikeSharpness)
+            throw new StaleObjectException(InvalidFitness);
         byte[]? conditionBytes = changes.ConditionPercent is { } condition ? BitConverter.GetBytes((ushort)(condition * 100)) : null;
         byte[]? liveConditionBytes = changes.ConditionPercent is { } livePct && offsets.LiveCondition is not null
             ? BitConverter.GetBytes((uint)(livePct * 10_000)) : null;
@@ -235,6 +281,10 @@ public sealed class InMatchAbility(IProcessMemory memory, OffsetProfile profile,
                 ValidateCopy(staged, copy, uid);
                 if (positionOffset is { } at && staged.Read(At(copy, at), 1)[0] < minimumFamiliarity) continue;
 
+                // Valid object identities alone did not detect the shifted Steam 27.2.1 fields.
+                if (conditionBytes != null && BinaryPrimitives.ReadUInt16LittleEndian(
+                    staged.Read(At(copy, offsets.InitialCondition), 2)) is < 100 or > 10000)
+                    throw new StaleObjectException(InvalidFitness);
                 bool changed = false;
                 foreach (var (offset, run) in runs)
                 {
@@ -251,6 +301,8 @@ public sealed class InMatchAbility(IProcessMemory memory, OffsetProfile profile,
                     ulong effective = At(copy, offsets.Condition);
                     changed |= Stage(staged, initial, staged.Read(initial, conditionBytes.Length), conditionBytes);
                     byte[] condBefore = staged.Read(effective, conditionBytes.Length);
+                    if (BinaryPrimitives.ReadUInt16LittleEndian(condBefore) > 10000)
+                        throw new StaleObjectException(InvalidFitness);
                     if (offsets.LiveCondition is not { } liveOff)
                     {
                         changed |= Stage(staged, effective, condBefore, conditionBytes);
@@ -259,7 +311,10 @@ public sealed class InMatchAbility(IProcessMemory memory, OffsetProfile profile,
                     {
                         changed |= Stage(staged, effective, condBefore, conditionBytes);
                         ulong live = At(copy, liveOff);
-                        changed |= Stage(staged, live, staged.Read(live, liveConditionBytes!.Length), liveConditionBytes);
+                        var previous = staged.Read(live, liveConditionBytes!.Length);
+                        if (BinaryPrimitives.ReadUInt32LittleEndian(previous) > 1_000_000)
+                            throw new StaleObjectException(InvalidFitness);
+                        changed |= Stage(staged, live, previous, liveConditionBytes);
                     }
                 }
                 if (changes.Morale is { } morale && offsets.Morale is { } moraleOffset)

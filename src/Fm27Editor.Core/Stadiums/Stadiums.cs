@@ -52,7 +52,7 @@ public sealed record StadiumOffsets(
     public int AltFlags { get; init; } = -1;
     public IReadOnlyDictionary<StadiumFlag, byte> AltFlagBits { get; init; } = new Dictionary<StadiumFlag, byte>();
 
-    /// <summary>Bytes between consecutive stadium records in the build's database table; 0 when the list is a pointer vector.</summary>
+    /// <summary>Bytes between consecutive database records, or zero when the stride is unknown.</summary>
     public int RecordStride { get; init; }
     /// <summary>Int. Length / Width (+0x9C, +0x9E, int16, 0.1 m; FFFF FFFF when FMRTE's box is unticked) and Seat Colour (+0x78, bytes B, G, R, A); -1 when unmapped.</summary>
     public int IntLength { get; init; } = -1;
@@ -145,7 +145,26 @@ public sealed class StadiumRepository(IProcessMemory memory, OffsetProfile profi
             }
         }
         catch (MemoryAccessException) { }
-        if (result.Count > 1) return result;
+        if (result.Count > 1)
+        {
+            // Game Pass 27.2.1: the index ends before the career's newly planned stadium.
+            // Check only the adjacent tail of a measured contiguous table. Never scan unrelated pages.
+            if (s.RecordStride > 0)
+            {
+                ulong last = result.Max(r => r.Address);
+                if (last - result.Min(r => r.Address) == (ulong)(result.Count - 1) * (ulong)Stride)
+                {
+                    while (result.Count < MaxStadiums && last <= ulong.MaxValue - (ulong)Stride)
+                    {
+                        last += (ulong)Stride;
+                        if (Decode(last, reader) is not { Id: -1, Owner: not null } planned ||
+                            string.IsNullOrWhiteSpace(planned.Name)) break;
+                        result.Add(planned);
+                    }
+                }
+            }
+            return result;
+        }
         // The Mac build keeps no vector of stadium pointers: the whole database table is one contiguous run of
         // 0xC0-byte records (`stadium.recordStride`). Find one stadium through a nation's national stadium and
         // expand that run in both directions; a run is only accepted when every record carries the stadium vtable.

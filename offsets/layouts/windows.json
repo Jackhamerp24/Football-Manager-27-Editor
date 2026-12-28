@@ -1882,9 +1882,9 @@
     "side": "0x288",
     "positionBase": "0x480",
     "attributeBase": "0x48F",
-    "initialCondition": "0x1222",
-    "condition": "0x2168",
-    "liveCondition": "0x2214",
-    "morale": "0x123B"
+    "initialCondition": "0x121A",
+    "condition": "0x2158",
+    "liveCondition": "0x2204",
+    "morale": "0x1233"
   }
 }

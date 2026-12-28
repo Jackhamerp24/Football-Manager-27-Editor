@@ -5,6 +5,40 @@ namespace Fm27Editor.Core.Tests;
 
 public class StadiumBulkReadingTests
 {
+    [Theory]
+    [InlineData(-1, true, 3)]
+    [InlineData(-1, false, 2)]
+    [InlineData(999, true, 2)]
+    public void Game_pass_index_can_end_before_a_named_club_project(int id, bool owned, int expected)
+    {
+        var profile = Fm27Editor.Core.Offsets.OffsetProfile.LoadFile(Path.Combine(AppContext.BaseDirectory,
+            "offsets", "27.2.1+2536568-gamepass.json"));
+        const ulong root = 0x70000000, list = 0x71000000, first = 0x72000000, club = 0x73000000, name = 0x74000000;
+        var m = new FakeMemory();
+        TestWorld.Set64(m.Map(TestWorld.ModuleBase + 0x5450FB8, 8), 0, root);
+        var holder = m.Map(root, 0x900);
+        TestWorld.Set64(holder, 0x880, list);
+        TestWorld.Set64(holder, 0x888, list + 16);
+        var entries = m.Map(list, 16);
+        TestWorld.Set64(entries, 0, first);
+        TestWorld.Set64(entries, 8, first + 0xC0);
+        TestWorld.Set64(m.Map(club, 0x400), 0, TestWorld.ModuleBase + profile.Club!.ClubVtableRva);
+        var title = m.Map(name, 40);
+        BitConverter.GetBytes(7).CopyTo(title, 0);
+        "Project"u8.CopyTo(title.AsSpan(4));
+        for (int i = 0; i < 3; i++)
+        {
+            var record = m.Map(first + (ulong)i * 0xC0, 0xC0);
+            TestWorld.Set64(record, 0, TestWorld.ModuleBase + 0x4BAA5D8);
+            BitConverter.GetBytes(i == 2 ? id : i + 1).CopyTo(record, 0xC);
+            TestWorld.Set64(record, 0x40, name);
+            if (owned) TestWorld.Set64(record, 0x90, club);
+        }
+        var records = new StadiumRepository(m, profile, TestWorld.ModuleBase).LoadAll();
+        Assert.Equal(expected, records.Count);
+        Assert.Equal(0, m.Writes);
+    }
+
     [Fact]
     public void Repeated_national_stadium_anchors_do_not_rescan_an_accepted_run_or_hide_a_second_run()
     {

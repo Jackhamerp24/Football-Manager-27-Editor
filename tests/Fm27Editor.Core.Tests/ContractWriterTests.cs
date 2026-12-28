@@ -1,4 +1,5 @@
 using Fm27Editor.Core.Game;
+using Fm27Editor.Core.History;
 using Fm27Editor.Core.Memory;
 using Fm27Editor.Core.Offsets;
 using Fm27Editor.Core.Players;
@@ -49,6 +50,11 @@ public class ContractWriterTests
     [InlineData(32, -500, -1)]
     [InlineData(3, -1, 32000)]
     [InlineData(3, 101, -1)]
+    [InlineData(3, 7, -1)]
+    [InlineData(3, 0, 101)]
+    [InlineData(3, 0, -1)]
+    [InlineData(29, 0, 4)]
+    [InlineData(9, 1000000001, 25)]
     [InlineData(22, -1, 0)]
     [InlineData(13, 1000, -1)]
     public void Invalid_clause_values_are_rejected_before_any_write(short type, int value, short parameter)
@@ -59,13 +65,75 @@ public class ContractWriterTests
         Assert.Equal(writes, _w.Memory.Writes);
     }
 
-    [Fact]
-    public void Percentage_clause_uses_captured_value_column_and_no_parameter()
+    [Theory]
+    [InlineData(3)]
+    [InlineData(4)]
+    [InlineData(5)]
+    [InlineData(8)]
+    [InlineData(14)]
+    [InlineData(15)]
+    [InlineData(21)]
+    public void Percentage_edits_preserve_the_existing_unused_value(short type)
     {
         LaceyTerms(4);
-        Writer().AddTerm(Player(), Writer().Read(Player())!, 3, 7, -1, null);
-        var term = Writer().Read(Player())!.Terms.Single(t => t.Type == 3);
-        Assert.Equal((7, (short)-1), (term.Value, term.Parameter));
+        Assert.True(_w.Memory.TryWrite(TermBuffer, [255,255,255,255,25,0,(byte)type,0]));
+        var adjacent = _w.Bytes(TermBuffer + 8, 16);
+        Writer().SetTerm(Player(), Writer().Read(Player())!, 0, -1, 7);
+        Assert.Equal(new byte[] {255,255,255,255,7,0,(byte)type,0}, _w.Bytes(TermBuffer, 8));
+        Assert.Equal(adjacent, _w.Bytes(TermBuffer + 8, 16));
+    }
+
+    [Fact]
+    public void Percentage_clause_matches_the_IGE_yearly_rise_bytes()
+    {
+        LaceyTerms(4);
+        Writer().AddTerm(Player(), Writer().Read(Player())!, 3, 0, 7, null);
+        Assert.Equal(Convert.FromHexString("0000000007000300"), _w.Bytes(TermBuffer + 24, 8));
+        var search = new ContractSearch(Writer());
+        Assert.Single(search.Find([Player()], new(ClauseType: 3, MinimumClauseValue: 7, MaximumClauseValue: 7)).Matches);
+        Assert.Empty(search.Find([Player()], new(ClauseType: 3, MaximumClauseValue: 6)).Matches);
+    }
+
+    [Theory]
+    [InlineData(3, 0, 0, "0000000000000300")]
+    [InlineData(4, 0, 100, "0000000064000400")]
+    [InlineData(29, 0, 1, "0000000001001D00")]
+    [InlineData(9, 1, 25, "0100000019000900")]
+    public void IGE_boundaries_and_dual_field_profit_clause(short type, int value, short parameter, string hex)
+    {
+        LaceyTerms(4);
+        var writer = Writer();
+        writer.AddTerm(Player(), writer.Read(Player())!, type, value, parameter, null);
+        Assert.Equal(Convert.FromHexString(hex), _w.Bytes(TermBuffer + 24, 8));
+        if (type != 9) return;
+        int writes = _w.Memory.Writes;
+        Assert.Throws<InvalidOperationException>(() => writer.AddTerm(Player(), writer.Read(Player())!, 8, 0, 15, null));
+        Assert.Equal(writes, _w.Memory.Writes);
+        writer.SetTerm(Player(), writer.Read(Player())!, 3, 1, 15);
+        Assert.Equal(Convert.FromHexString("010000000F000900"), _w.Bytes(TermBuffer + 24, 8));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void Undo_rechecks_contract_membership_even_when_the_edited_bytes_match(int change)
+    {
+        LaceyTerms(4);
+        var history = new ChangeJournal();
+        var writer = new ContractWriter(new Observed(_w.Memory, history), _w.Profile, TestWorld.ModuleBase);
+        var player = Player();
+        using (history.Begin("Player", "Mainoo", "Contract"))
+            writer.SetTerm(player, writer.Read(player)!, 0, 5000, -1);
+        if (change == 1) Assert.True(_w.Memory.TryWrite(TestWorld.Mainoo + 0x330, new byte[8]));
+        if (change == 2) Assert.True(_w.Memory.TryWrite(Contract + 0x10, BitConverter.GetBytes(123UL)));
+        if (change == 3) Assert.True(_w.Memory.TryWrite(Contract + 0x68, BitConverter.GetBytes(TermBuffer + 8)));
+        int before = _w.Memory.Writes;
+        var result = history.Undo(Assert.Single(history.Groups), _w.Memory);
+        Assert.Equal(change == 0 ? 1 : 0, result.Restored);
+        Assert.Equal(change == 0 ? 4771 : 5000, BitConverter.ToInt32(_w.Bytes(TermBuffer, 4)));
+        if (change != 0) Assert.Equal(before, _w.Memory.Writes);
     }
 
     const ulong Contract = 0x4000_0000;
@@ -300,11 +368,47 @@ public class ContractWriterTests
         BitConverter.GetBytes(25767).CopyTo(t, 0); TestWorld.Set16(t, 4, 15); TestWorld.Set16(t, 6, 13);
         Assert.True(_w.Memory.TryWrite(Contract + 0x68, BitConverter.GetBytes(Terms)));
         Assert.True(_w.Memory.TryWrite(Contract + 0x70, BitConverter.GetBytes(Terms + 8)));
+        Assert.True(_w.Memory.TryWrite(Contract + 0x78, BitConverter.GetBytes(Terms + 8)));
         var d = Writer().Read(Player())!;
         Assert.Equal(new ContractTerm(0, 25767, 15, 13), Assert.Single(d.Terms));
 
         Writer().SetTerm(Player(), d, 0, 30000, 10);
         Assert.Equal(new ContractTerm(0, 30000, 10, 13), Assert.Single(Writer().Read(Player())!.Terms));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Undo_of_structural_clause_edits_refuses_relocated_storage(bool append)
+    {
+        LaceyTerms(4);
+        var history = new ChangeJournal();
+        var writer = new ContractWriter(new Observed(_w.Memory, history), _w.Profile, TestWorld.ModuleBase);
+        var player = Player();
+        var snapshot = writer.Read(player)!;
+        using (history.Begin("Player", "Mainoo", "Clauses"))
+        {
+            if (append) writer.AddTerm(player, snapshot, 3, 0, 7, null);
+            else writer.RemoveTerm(player, snapshot, 0);
+        }
+        Assert.True(_w.Memory.TryWrite(Contract + 0x68, BitConverter.GetBytes(TermBuffer + 8)));
+        int before = _w.Memory.Writes;
+        Assert.NotEmpty(history.Undo(Assert.Single(history.Groups), _w.Memory).Errors);
+        Assert.Equal(before, _w.Memory.Writes);
+    }
+
+    [Fact]
+    public void Malformed_capacity_prevents_all_clause_writes()
+    {
+        LaceyTerms(4);
+        var player = Player();
+        var snapshot = Writer().Read(player)!;
+        Assert.True(_w.Memory.TryWrite(Contract + 0x78, new byte[8]));
+        int writes = _w.Memory.Writes;
+        Assert.Throws<StaleObjectException>(() => Writer().SetTerm(player, snapshot, 0, 123, -1));
+        Assert.Throws<StaleObjectException>(() => Writer().RemoveTerm(player, snapshot, 0));
+        Assert.Throws<StaleObjectException>(() => Writer().AddTerm(player, snapshot, 3, 0, 7, null));
+        Assert.Equal(writes, _w.Memory.Writes);
     }
 
     const ulong TermBuffer = 0x4000_2000;

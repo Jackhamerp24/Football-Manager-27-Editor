@@ -77,6 +77,10 @@
   },
   "gameUiVtable": "0x4876858",
   "inMatch": {
+    "initialCondition": "0x1222",
+    "condition": "0x2168",
+    "liveCondition": "0x2214",
+    "morale": "0x123B",
     "dataVtable": "0x4B7F238",
     "playerVtable": "0x4B7F028"
   },

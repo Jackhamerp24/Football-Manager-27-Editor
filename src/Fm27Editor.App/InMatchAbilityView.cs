@@ -323,6 +323,10 @@ public sealed partial class MainWindow
                 return true;
             }
             catch (OperationCanceledException) { }
+            catch (StaleObjectException ex) when (ex.Message == InMatchAbility.InvalidFitness)
+            {
+                notice.Text = UserMessage.For(ex);
+            }
             catch (StaleObjectException) when (!cancellation.IsCancellationRequested && CurrentSave())
             {
                 const string message = "Pause the match in FM, select Scan matches, then try again.";

@@ -1,4 +1,4 @@
-﻿using System.Globalization;
+using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
@@ -199,23 +199,24 @@ public sealed partial class MainWindow
                 int next = 1;
                 if (ContractLabels.TermHasValue(term.Type))
                 {
-                    Cell(Unit(Loc.S("Value")), next, HorizontalAlignment.Right);
+                    Cell(Unit(term.Type == 9 ? Loc.T("Fee (£)", "Giá (£)") : Loc.S("Value")), next, HorizontalAlignment.Right);
                     Cell(Text(TermValueKey(term), term.Value.ToString(Inv), 112), next + 1, HorizontalAlignment.Right);
                     next += 2;
                 }
                 if (ContractLabels.TermParameter(term.Type) is { } unit)
                 {
                     Cell(Unit(unit), next, HorizontalAlignment.Right);
-                    Cell(Text(TermParameterKey(term), term.Parameter.ToString(Inv), 112), next + 1, HorizontalAlignment.Right);
+                    Cell(Text(TermParameterKey(term), (ContractTermRules.IsPercentage(term.Type) ? ContractTermRules.Amount(term) : term.Parameter).ToString(Inv), 112), next + 1, HorizontalAlignment.Right);
                 }
             }
             if (s.Terms.Count > 0)
                 clauseStack.Children.Add(terms);
 
             // Add row: type, parameter, value. Written at once, like Remove.
-            var addType = new ComboBox { MinWidth = 140, HorizontalAlignment = HorizontalAlignment.Stretch, ItemsSource = ContractLabels.Terms.Select(kv => new TermOption(kv.Key, kv.Value)).ToArray(), PlaceholderText = Loc.S("Add bonus or clause") };
+            var addType = new ComboBox { MinWidth = 140, HorizontalAlignment = HorizontalAlignment.Stretch, ItemsSource = ContractLabels.Terms.Select(kv => new TermOption(kv.Key, ContractLabels.Term(kv.Key))).ToArray(), PlaceholderText = Loc.S("Add bonus or clause") };
             var addParam = new TextBox { Width = 64, Text = "", IsVisible = false, HorizontalContentAlignment = HorizontalAlignment.Right };
-            var addValue = new TextBox { Width = 116, Text = "", HorizontalContentAlignment = HorizontalAlignment.Right };
+            var valueLabel = new TextBlock { FontSize = 13, VerticalAlignment = VerticalAlignment.Center, Foreground = Brush("#94A3B8") };
+            var addValue = new TextBox { Width = 112, IsVisible = false, Text = "", HorizontalContentAlignment = HorizontalAlignment.Right };
             var paramLabel = new TextBlock { FontSize = 13.5, VerticalAlignment = VerticalAlignment.Center, Foreground = Brush("#94A3B8"), Width = 52 };
             var add = new Button { Content = Loc.S("Add"), IsEnabled = false };
         static Control InColumn(Control c, int column, HorizontalAlignment align = HorizontalAlignment.Stretch)
@@ -227,8 +228,11 @@ public sealed partial class MainWindow
             addType.SelectionChanged += (_, _) =>
             {
                 var type = (addType.SelectedItem as TermOption)?.Type;
+                addValue.Text = addParam.Text = "";
+                valueLabel.Text = type == 9 ? Loc.T("Fee (£)", "Giá (£)") : type is { } key && ContractLabels.TermHasValue(key) ? Loc.S("Value") : "";
                 paramLabel.Text = type is { } t ? ContractLabels.TermParameter(t) ?? "" : "";
                 addParam.IsVisible = paramLabel.Text.Length > 0;
+                addParam.Watermark = type is { } code && ContractTermRules.IsPercentage(code) ? "0–100" : type == 29 ? "1–3" : null;
                 addValue.IsVisible = type is { } v && ContractLabels.TermHasValue(v);
                 add.IsEnabled = type is not null;
             };
@@ -237,7 +241,7 @@ public sealed partial class MainWindow
                 if (addType.SelectedItem is not TermOption o) return;
                 try
                 {
-                    int value = addValue.IsVisible ? int.Parse(addValue.Text ?? "", NumberStyles.Integer, Inv) : -1;
+                    int value = addValue.IsVisible ? int.Parse(addValue.Text ?? "", NumberStyles.Integer, Inv) : ContractTermRules.UnusedValue(o.Type);
                     short parameter = addParam.IsVisible ? short.Parse(addParam.Text ?? "", Inv) : (short)-1;
                     ChangeTerms(player, draft, () => backend.Session.AddContractTerm(draft.Player, draft.Snapshot, o.Type, value, parameter, future), Loc.F("Added {0}", o.Label), future);
                 }
@@ -257,7 +261,7 @@ public sealed partial class MainWindow
                         InColumn(addType, 0),
                         InColumn(paramLabel, 1, HorizontalAlignment.Right),
                         InColumn(addParam, 2, HorizontalAlignment.Right),
-                        InColumn(new TextBlock { Text = Loc.S("Value"), FontSize = 13.5, VerticalAlignment = VerticalAlignment.Center, Foreground = Brush("#94A3B8") }, 3, HorizontalAlignment.Right),
+                        InColumn(valueLabel, 3, HorizontalAlignment.Right),
                         InColumn(addValue, 4, HorizontalAlignment.Right),
                         InColumn(add, 5, HorizontalAlignment.Right),
                     }
@@ -564,8 +568,10 @@ public sealed partial class MainWindow
                 string vk = TermValueKey(t), pk = TermParameterKey(t);
                 if (draft.Changes.ContainsKey(vk) || draft.Changes.ContainsKey(pk))
                 {
-                    int v = Number(draft.Changes.GetValueOrDefault(vk, t.Value.ToString(Inv)));
+                    int v = !ContractTermRules.HasValue(t.Type) && ContractTermRules.IsPercentage(t.Type) && t.Value > 0 ? 0 :
+                        Number(draft.Changes.GetValueOrDefault(vk, t.Value.ToString(Inv)));
                     short par = short.Parse(draft.Changes.GetValueOrDefault(pk, t.Parameter.ToString(Inv)), Inv);
+                    ContractTermRules.Validate(t.Type, v, par);
                     actions.Add(([vk, pk], () => c.SetTerm(p, d, t.Index, v, par)));
                 }
             }
@@ -784,7 +790,10 @@ public sealed partial class MainWindow
                 int f = Row(); Cell(Loc.S("Fee"), f, 0); Cell(futurePlan.Fee.ToString("N0", Inv), f, 2);
                 int d = Row(); Cell(Loc.S("Date"), d, 0); Cell(DateSetting.Format(date), d, 2);
                 if (terms.WageContribution > 0) { int w = Row(); Cell(Loc.S("Wage contribution"), w, 0); Cell(terms.WageContribution.ToString("N0", Inv), w, 2); }
-                warning.Text = Loc.S("The offer and its contract are allocated in the game's own heap; keep a backup of the save.");
+                warning.Text = (futurePlan.EndsLoanNow
+                    ? Loc.T("The loan ends now. The player returns to the parent club until the transfer date.",
+                        "Hợp đồng mượn kết thúc ngay. Cầu thủ trở về CLB chủ quản cho đến ngày chuyển nhượng.") + "\n"
+                    : "") + Loc.S("The offer and its contract are allocated in the game's own heap; keep a backup of the save.");
                 warning.IsVisible = true;
                 apply.IsEnabled = true;
             }
@@ -823,7 +832,21 @@ public sealed partial class MainWindow
                 }
                 int squad = Row();
                 Cell(Loc.S("Squad"), squad, 0);
-                Cell($"{plan.ToTeam.SquadCount} → {plan.ToTeam.SquadCount + 1}", squad, 2);
+                Cell($"{plan.ToTeam.SquadCount} → {plan.DestinationCountAfter}", squad, 2);
+                if (plan.EndsLoanNow)
+                {
+                    int loanRow = Row();
+                    Cell(Loc.S("Loan"), loanRow, 0);
+                    Cell(Loc.T("Ends now", "Kết thúc ngay"), loanRow, 1);
+                    Cell(Loc.T("Only the new fee applies", "Chỉ tính phí mới"), loanRow, 2);
+                }
+                if (plan.ReplacedTransfer is { } previous)
+                {
+                    int cancelled = Row();
+                    Cell(Loc.T("Will cancel", "Sẽ hủy"), cancelled, 0);
+                    Cell(previous.Offer.To ?? Loc.S("Unknown"), cancelled, 1);
+                    Cell(DateSetting.Format(previous.Date), cancelled, 2);
+                }
                 int percent = (int)(termSellOn.Value ?? 0);
                 if (percent > 0)
                 {

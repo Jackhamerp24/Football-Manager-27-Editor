@@ -126,6 +126,31 @@ public class FutureTransferCreatorTests
         new FutureTransferReader(memory, profile, Module).Read(player, new TransferProposalReader(memory, profile, Module).Read(player));
 
     [Fact]
+    public void Immediate_move_keeps_the_cancelled_offer_but_detaches_its_date_and_contract()
+    {
+        var transfer = Create();
+        var remover = new FutureTransferRemover(memory, profile, Module);
+        var plan = remover.Supersede(player, transfer);
+        remover.Apply(plan);
+        Assert.Empty(Transfers());
+        var old = Assert.Single(new TransferProposalReader(memory, profile, Module).Read(player));
+        Assert.Equal((transfer.Offer.Id, 16), (old.Id, old.Status));
+        Assert.Empty(new FutureTransferReader(memory, profile, Module).OfferContracts(player));
+    }
+
+    [Fact]
+    public void A_reused_date_record_prevents_cancellation_even_with_the_same_offer_ID()
+    {
+        var transfer = Create();
+        var remover = new FutureTransferRemover(memory, profile, Module);
+        var plan = remover.Supersede(player, transfer);
+        Assert.True(memory.TryWrite(transfer.DateAddress + (ulong)profile.FutureTransfers!.DatePerson, new byte[8]));
+        int writes = memory.Writes;
+        Assert.Throws<StaleObjectException>(() => remover.Apply(plan));
+        Assert.Equal(writes, memory.Writes);
+    }
+
+    [Fact]
     public void RemovingACreatedFutureTransferLeavesNoneAndAllowsANewOne()
     {
         var transfer = Create();

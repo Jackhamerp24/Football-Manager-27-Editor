@@ -16,7 +16,12 @@ public sealed class FutureTransferRemover(IProcessMemory memory, OffsetProfile p
 
     public sealed record Plan(PlayerRecord Player, FutureTransfer Transfer, IReadOnlyList<PlannedWrite> Guards, IReadOnlyList<PlannedWrite> Writes);
 
-    public Plan Prepare(PlayerRecord player, FutureTransfer transfer)
+    public Plan Prepare(PlayerRecord player, FutureTransfer transfer) => Prepare(player, transfer, false);
+
+    // An immediate move retains the cancelled offer in history. Only its schedule and job link disappear.
+    public Plan Supersede(PlayerRecord player, FutureTransfer transfer) => Prepare(player, transfer, true);
+
+    Plan Prepare(PlayerRecord player, FutureTransfer transfer, bool supersede)
     {
         var po = profile.Proposals ?? throw new InvalidOperationException("Missing proposal offsets");
         var fo = profile.FutureTransfers ?? throw new InvalidOperationException("Missing future-transfer offsets");
@@ -59,14 +64,29 @@ public sealed class FutureTransferRemover(IProcessMemory memory, OffsetProfile p
 
         var writes = new List<PlannedWrite>();
         int offerIndex = offers.IndexOf(IsOffer);
-        if (po.ListIsIndexed)
+        if (po.ListIsIndexed && offerIndex != id) throw new StaleObjectException("The offer is not at its indexed slot");
+        if (supersede)
         {
-            if (offerIndex != id) throw new StaleObjectException("The offer is not at its indexed slot");
+            ulong person = owner.At(profile.Relations!.PlayerPerson);
+            ulong status = offer + (ulong)po.Status;
+            var oldStatus = Guard(status, 1, "confirmed offer status");
+            ulong link = BitConverter.ToUInt64(links.Items, links.IndexOf(IsLink) * 8);
+            if (transfer.Offer is not { Type: ProposalType.Transfer, Status: 19 } || oldStatus[0] != 19 ||
+                Pointer(offer, "offer type") != moduleBase + po.TransferVtable ||
+                Pointer(offer + (ulong)po.Person, "offer owner") != person ||
+                Pointer(date + (ulong)fo.DatePerson, "date owner") != person ||
+                BitConverter.ToInt32(Guard(date + (ulong)fo.Date, 4, "transfer date")) != transfer.RawDate ||
+                BitConverter.ToInt32(Guard(link + (ulong)fo.RecordOfferId, 4, "contract offer ID")) != id)
+                throw new StaleObjectException("The confirmed move changed since review");
+            writes.Add(new(status, oldStatus, [16], "cancelled transfer"));
+        }
+        else if (po.ListIsIndexed)
+        {
             writes.Add(offers.ClearAt(offerIndex));
         }
         else writes.AddRange(offers.RemoveAt(memory, offerIndex));
         writes.AddRange(dates.RemoveAt(memory, dates.IndexOf(IsDate)));
-        writes.AddRange(ids.RemoveAt(memory, ids.IndexOf(IsId)));
+        if (!supersede) writes.AddRange(ids.RemoveAt(memory, ids.IndexOf(IsId)));
         writes.AddRange(links.RemoveAt(memory, links.IndexOf(IsLink)));
         foreach (var v in new[] { offers, dates, ids, links }) guards.AddRange(v.Guards);
         if (po.ChangedFlag is { } cf) writes.Add(new(root + (ulong)cf, memory.Read(root + (ulong)cf, 1), [1], "offer changed flag"));

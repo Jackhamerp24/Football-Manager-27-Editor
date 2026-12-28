@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Loan purchases** — Buy a player on loan at your club, including players in reserve or affiliated squads. Review the new fee and any confirmed move that an immediate purchase will cancel.
+- **Scheduled transfers** — Set a future purchase date for a loaned player. The preview explains that the loan ends immediately and the player returns to the parent club until that date.
+- **Contracts** — Edit percentage clauses and distinguish a share of the next transfer fee from a share of the profit. Search for promotion and relegation terms with English and Vietnamese labels.
+- **Undo** — Recheck the person, job, club and contract before restoring changes, including bulk wage edits. Stop if the underlying terms or squad lists have changed.
+- **In-match editing** — Correct fitness and morale on Steam for Windows and Game Pass 27.2.1. Keep the active match selected after healing and warn if fitness data looks inconsistent.
+- **Game Pass stadiums** — Read the current stadium index and include named club projects missing from that list.
+
 - **Optional save in bug reports** — Make a fresh local copy in FM and confirm the detected file before creating a private ZIP. The editor checks the standard Windows, OneDrive and Mac desktop locations. Log-only reports remain the default.
 
 ## 1.5.9

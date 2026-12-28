@@ -49,6 +49,33 @@ static class SteamCheck
     public static int Run(GameSession s)
     {
         var allPlayers = s.Players.LoadAll();
+        if (Only.Equals("in-match", StringComparison.OrdinalIgnoreCase))
+        {
+            // Do not add a heap scan to ordinary checks or count an absent match as a pass.
+            var editor = new InMatchAbility(s.Memory, s.Profile, s.ModuleBase);
+            var fixtures = editor.FindFixtures(allPlayers);
+            if (fixtures.Count == 0)
+            {
+                Console.WriteLine("PENDING: pause a match before editing and run gamecheck in-match again.");
+                return 3;
+            }
+            int exit = 0;
+            foreach (var fixture in fixtures)
+            {
+                var evidence = editor.InspectFitness(fixture);
+                var rows = editor.ReadPlayers(fixture);
+                int invalid = rows.Values.Count(r => r.ConditionPercent is null or < 1 or > 100 ||
+                    (editor.CanSetMorale && r.Morale is null or < 0 or > 20));
+                bool failed = evidence.LooksLikeSharpness || invalid > 0 || rows.Count != fixture.Members.Count;
+                bool pending = evidence.Compared < 5 || evidence.Fitness != evidence.Compared;
+                if (failed) exit = 1;
+                else if (pending && exit == 0) exit = 3;
+                Console.WriteLine($"{(failed ? "FAIL" : pending ? "PENDING" : "ok")} {fixture.Name}: " +
+                    $"read={rows.Count}/{fixture.Members.Count}, invalid={invalid}, condition={evidence.Fitness}/{evidence.Compared}, " +
+                    $"sharpness={evidence.Sharpness}/{evidence.Compared}");
+            }
+            return exit;
+        }
         var players = Spread(allPlayers, 3000).ToList();
         var allStaff = s.Staff.LoadAll();
         var staff = Spread(allStaff, 1500).ToList();

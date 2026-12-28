@@ -2,7 +2,8 @@ using Fm27Editor.Core.Players;
 
 namespace Fm27Editor.Core.Staff;
 
-public sealed record StaffWageChange(StaffRecord Staff, ulong Contract, int Before, int After);
+public sealed record StaffWageChange(StaffRecord Staff, ulong Contract, int Before, int After,
+    (ulong Team, byte Role, DateOnly? Start, DateOnly? End) Employment);
 public sealed record StaffWagePlan(IReadOnlyList<StaffWageChange> Changes, int Unavailable);
 
 public static class StaffWageMassEdit
@@ -22,7 +23,7 @@ public static class StaffWageMassEdit
             int before = contract.Wage;
             int after = (int)MassEditValue.Resolve(mode, before, value, 0, int.MaxValue);
             if (before < 0 || after < 0) throw new ArgumentOutOfRangeException(nameof(value), after, "Wage cannot be negative");
-            if (before != after) changes.Add(new(person, contract.Address, before, after));
+            if (before != after) changes.Add(new(person, contract.Address, before, after, contracts.Employment(contract)));
         }
         return new(changes, unavailable);
     }
@@ -38,7 +39,8 @@ public static class StaffWageMassEdit
         if (person is null || person.Id != change.Staff.Id || person.StaffAddress != change.Staff.StaffAddress)
             throw new StaleObjectException("Staff identity changed");
         var contract = contracts.Read(person);
-        if (contract is null || contract.Address != change.Contract || contract.Wage != expected)
+        if (contract is null || contract.Address != change.Contract || contract.Wage != expected ||
+            contracts.Employment(contract) != change.Employment)
             throw new StaleObjectException("Staff contract or wage changed since preview");
         contracts.SetWage(person, contract, value);
         onWritten?.Invoke();

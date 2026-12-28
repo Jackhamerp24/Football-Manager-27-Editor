@@ -119,6 +119,8 @@ public class InMatchAbilityTests
     }
 
     [Theory]
+    [InlineData("27.2.1+2536568-gamepass")]
+    [InlineData("27.2.1+2536568-steam")]
     [InlineData("27.1.0+2505117-steam")]
     [InlineData("27.1.0+2505117-gamepass")]
     public void Windows_profile_reads_live_condition_from_active_replica_and_updates_active_slots(string build)
@@ -154,7 +156,81 @@ public class InMatchAbilityTests
         }
     }
 
-    static (InMatchAbility Editor, List<PlayerRecord> Players, byte[,][] Copies) BuildWindowsFixture(OffsetProfile profile, int replicaCount)
+    [Theory]
+    [InlineData("steam")]
+    [InlineData("gamepass")]
+    public void Windows_2721_uses_measured_fitness_and_keeps_live_morale_after_a_team_heal(string platform)
+    {
+        var profile = OffsetProfile.LoadFile(Path.Combine(AppContext.BaseDirectory, "offsets", $"27.2.1+2536568-{platform}.json"));
+        var im = profile.InMatch!;
+        // Measured independently in United vs Sunderland (Steam) and Arsenal vs United (Game Pass).
+        Assert.Equal(0x121A, im.InitialCondition);
+        Assert.Equal(0x2158, im.Condition);
+        Assert.Equal(0x2204, im.LiveCondition);
+        Assert.Equal(0x1233, im.Morale);
+        Assert.Equal(0x48F, im.AttributeBase);
+        var (editor, players, copies) = BuildWindowsFixture(profile, 3);
+        var match = Assert.Single(editor.FindFixtures(players));
+        TestWorld.Set16(copies[2, 1], 0x120A, 9542);
+        Assert.Equal(20, editor.ReadPlayers(match)[1].Morale);
+        var current = Assert.Single(editor.FindFixtures(players));
+        editor.Apply(current, Enumerable.Range(1, 15).ToHashSet(), new(false, new Dictionary<PlayerAttribute, int>(), 100));
+        var after = editor.ReadPlayers(current);
+        Assert.Equal(100, after[1].ConditionPercent);
+        Assert.Equal(20, after[1].Morale);
+        Assert.Equal(9542, ReadCondition(copies[2, 1], 0x120A));
+    }
+
+    [Fact]
+    public void Bad_fitness_on_a_later_replica_stops_the_whole_team_edit()
+    {
+        var profile = OffsetProfile.LoadFile(Path.Combine(AppContext.BaseDirectory, "offsets", "27.2.1+2536568-steam.json"));
+        var (editor, players, copies) = BuildWindowsFixture(profile, 3);
+        var match = Assert.Single(editor.FindFixtures(players));
+        var before = copies[1, 1].ToArray();
+        TestWorld.Set16(copies[2, 2], 0x121A, 1);
+        Assert.Throws<StaleObjectException>(() => editor.Apply(match, new HashSet<int> { 1, 2 },
+            new(false, new Dictionary<PlayerAttribute, int> { [PlayerAttribute.Dribbling] = 1 }, 50, 1)));
+        Assert.Equal(before, copies[1, 1]);
+    }
+
+    [Theory]
+    [InlineData("steam")]
+    [InlineData("gamepass")]
+    [InlineData("mac")]
+    [InlineData("touch-mac")]
+    public void Distinct_sharpness_values_are_not_mistaken_for_match_condition(string platform)
+    {
+        var profile = OffsetProfile.LoadFile(Path.Combine(AppContext.BaseDirectory, "offsets", $"27.2.1+2536568-{platform}.json"));
+        var (editor, players, copies) = BuildWindowsFixture(profile, 2, simulateShift: true);
+        var match = Assert.Single(editor.FindFixtures(players));
+        var changes = new InMatchChanges(false, new Dictionary<PlayerAttribute, int>(), 100);
+        var before = copies[1, 1].ToArray();
+        var sample = editor.InspectFitness(match);
+        Assert.Equal(15, sample.Compared);
+        Assert.True(sample.LooksLikeSharpness);
+        var error = Assert.Throws<StaleObjectException>(() => editor.Apply(match, new HashSet<int> { 1 }, changes));
+        Assert.Contains("condition layout", error.Message);
+        Assert.Equal(before, copies[1, 1]);
+        for (int i = 1; i <= 15; i++)
+            TestWorld.Set16(copies[0, i], profile.InMatch!.InitialCondition, 8079);
+        Assert.Equal(15, editor.InspectFitness(match).Fitness);
+        Assert.Equal(1, editor.Apply(match, new HashSet<int> { 1 }, changes).PlayersChanged);
+    }
+
+    [Theory]
+    [InlineData("steam")]
+    [InlineData("gamepass")]
+    public void Older_Windows_profiles_retain_their_original_match_fields(string platform)
+    {
+        var im = OffsetProfile.LoadFile(Path.Combine(AppContext.BaseDirectory, "offsets", $"27.1.1+2511875-{platform}.json")).InMatch!;
+        Assert.Equal(0x1222, im.InitialCondition);
+        Assert.Equal(0x2168, im.Condition);
+        Assert.Equal(0x2214, im.LiveCondition);
+        Assert.Equal(0x123B, im.Morale);
+    }
+
+    static (InMatchAbility Editor, List<PlayerRecord> Players, byte[,][] Copies) BuildWindowsFixture(OffsetProfile profile, int replicaCount, bool simulateShift = false)
     {
         var im = profile.InMatch!;
         uint playerVt = profile.PlayerVtableRvas[0];
@@ -177,6 +253,11 @@ public class InMatchAbilityTests
             TestWorld.Set64(bytes, 0, TestWorld.ModuleBase + playerVt);
             TestWorld.Set64(bytes, personOffset, TestWorld.ModuleBase + im.PersonVtable);
             BitConverter.GetBytes(uid).CopyTo(bytes, personOffset + im.PersonUid);
+            if (simulateShift)
+            {
+                TestWorld.Set16(bytes, profile.PlayerFields![PlayerField.Condition].Path.Single(), 8079);
+                TestWorld.Set16(bytes, profile.PlayerFields[PlayerField.MatchSharpness].Path.Single(), (short)(7000 + uid));
+            }
             players.Add(new PlayerRecord
             {
                 Address = address, VtableRva = playerVt, Id = uid, FirstName = $"Player {uid}",
@@ -194,7 +275,7 @@ public class InMatchAbilityTests
                 TestWorld.Set64(match, im.SourcePerson, address + (ulong)personOffset);
                 TestWorld.Set64(match, im.Fixture, 0x1_0000 + (ulong)replica * 0x1000);
                 TestWorld.Set64(match, im.Side, replica == 0 ? 0x2_0000UL : uid < 8 ? 0x2_1000UL : 0x2_2000UL);
-                TestWorld.Set16(match, im.InitialCondition, 8079);
+                TestWorld.Set16(match, im.InitialCondition, (short)(simulateShift ? 7000 + uid : 8079));
                 BinaryPrimitives.WriteUInt16LittleEndian(match.AsSpan(im.Condition), states[replica].CondU16);
                 BinaryPrimitives.WriteUInt32LittleEndian(match.AsSpan(im.LiveCondition!.Value), states[replica].LiveU32);
                 match[im.Morale!.Value] = states[replica].Morale;

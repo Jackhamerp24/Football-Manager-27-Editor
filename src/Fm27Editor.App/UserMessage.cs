@@ -73,12 +73,39 @@ public static class UserMessage
         InvalidOperationException { Message: "Source club directly references this staff member" or "Source team directly references this staff member" } =>
             Loc.T("The old club still lists this person in another post. End that appointment in FM, then reload before moving.",
                 "CLB cũ vẫn giữ người này ở một chức vụ khác. Hãy kết thúc chức vụ đó trong FM rồi tải lại trước khi chuyển."),
+        ArgumentOutOfRangeException { ParamName: "percentage" } =>
+            Loc.T("Enter a percentage from 0 to 100.", "Nhập tỷ lệ từ 0 đến 100%."),
+        ArgumentOutOfRangeException { ParamName: "promotionYears" } =>
+            Loc.T("Enter 1 to 3 years for the promotion extension.", "Nhập từ 1 đến 3 năm gia hạn khi thăng hạng."),
+        StaleObjectException { Message: "The confirmed move changed since review" } =>
+            Loc.T("The scheduled transfer changed. Reload the player and review the new date before moving.",
+                "Lịch chuyển nhượng đã thay đổi. Tải lại cầu thủ và kiểm tra ngày mới trước khi chuyển."),
+        StaleObjectException { Message: "The contract owner or team changed" or "The staff contract team changed" or "The contract reserve team changed" } =>
+            Loc.T("The player or staff contract changed. Reload and check the club and role before editing again.",
+                "Hợp đồng cầu thủ hoặc nhân viên đã thay đổi. Tải lại và kiểm tra CLB cùng vai trò trước khi sửa tiếp."),
+        InvalidOperationException { Message: "A transfer to the borrowing club has not been verified" } =>
+            Loc.T("Choose the borrowing club's first team. A future move ends the loan now and returns the player to the parent club until the transfer date.",
+                "Chọn đội một của CLB đang mượn. Nếu đặt lịch chuyển, cầu thủ sẽ kết thúc hợp đồng mượn ngay và về CLB chủ quản đến ngày chuyển."),
+        StaleObjectException { Message: InMatchAbility.InvalidFitness } =>
+            Loc.T("Match fitness data looks invalid. Pause and scan again. If it persists, send a bug report with the FM build.",
+                "Dữ liệu thể lực trong trận không hợp lệ. Tạm dừng và quét lại. Nếu vẫn lỗi, hãy gửi báo cáo kèm phiên bản FM."),
+        InvalidOperationException { Message: "Player already has a future transfer" } =>
+            Loc.T("A transfer is already scheduled. Edit its date or cancel it before creating a new one.",
+                "Cầu thủ đã có lịch chuyển nhượng. Hãy sửa ngày hoặc hủy lịch cũ trước khi tạo lịch mới."),
+        InvalidOperationException { Message: "Remove the existing sell-on clause before adding another" } =>
+            Loc.T("Remove the existing sell-on clause before adding another.", "Xóa điều khoản bán lại hiện có trước khi thêm điều khoản khác."),
+        InvalidOperationException { Message: "Review the confirmed transfers before moving this player" } =>
+            Loc.T("Check the player's confirmed offers in FM and cancel any conflicting future transfer, then reload.",
+                "Kiểm tra các đề nghị đã xác nhận trong FM, hủy lịch chuyển nhượng bị trùng rồi tải lại."),
         InvalidOperationException { Message: "Cannot verify reserve team membership" } =>
             Loc.T("The player's squads disagree. Check the loan and move the player to the parent club's first team in FM when eligible, then reload.",
                 "Thông tin đội thi đấu và hợp đồng chưa khớp. Kiểm tra hợp đồng mượn, đưa cầu thủ về đội một CLB chủ quản trong FM khi đủ điều kiện rồi tải lại."),
-        InvalidOperationException { Message: "This loan's purchase terms have not been verified for a transfer" or "Transfers of loans with contract clauses have not been verified" or "A transfer to the borrowing club has not been verified" } =>
-            Loc.T("A direct move could leave loan terms in place. Use the purchase option in FM if available, or end the loan in FM before retrying.",
-                "Chuyển trực tiếp có thể để lại điều khoản mượn. Dùng quyền mua trong FM nếu có hoặc kết thúc hợp đồng mượn trong FM rồi thử lại."),
+        InvalidOperationException { Message: "This loan's purchase terms have not been verified for a transfer" } =>
+            Loc.T("The editor cannot settle this loan's purchase terms. Check the purchase option or obligation in FM, then complete or end the loan there and reload.",
+                "Editor chưa xử lý được điều khoản mua của hợp đồng mượn này. Kiểm tra quyền hoặc nghĩa vụ mua trong FM, hoàn tất giao dịch hoặc kết thúc hợp đồng mượn rồi tải lại."),
+        InvalidOperationException { Message: "Transfers of loans with contract clauses have not been verified" } =>
+            Loc.T("This loan has extra terms the editor cannot verify. Check Loan Club in FM, end the loan there if possible and reload before moving.",
+                "Hợp đồng mượn có điều khoản bổ sung mà editor chưa xác minh được. Kiểm tra mục CLB mượn trong FM, kết thúc hợp đồng mượn nếu được phép rồi tải lại trước khi chuyển."),
         StaleObjectException { Message: "The player is not uniquely present in both loan squads" or "Ambiguous loan squad membership" } =>
             Loc.T("The player is missing or listed twice in the loan squads. Recall the player in FM if allowed, then reload the editor.",
                 "Cầu thủ bị thiếu hoặc xuất hiện trùng trong đội hình cho mượn. Gọi về trong FM nếu được phép rồi tải lại editor."),

@@ -17,6 +17,9 @@ public sealed record TransferPlan(
 {
     /// <summary>The destination squad vector is full and needs a new buffer outside the game's allocator.</summary>
     public bool NeedsAllocation => NewSquad is not null;
+    public bool EndsLoanNow { get; init; }
+    public FutureTransfer? ReplacedTransfer { get; init; }
+    public int DestinationCountAfter => ToTeam.SquadCount + (FromTeam == ToTeam.Address ? 0 : 1);
     /// <summary>Additional snapshots that must still match before any write.</summary>
     public IReadOnlyList<PlannedWrite> Guards { get; init; } = [];
 }
@@ -32,7 +35,7 @@ public sealed record TransferPlan(
 /// <item>removed from the old team's squad vector, appended to the new one.</item>
 /// </list>
 /// For an active loan with supported terms, also removes the player from the parent squad and
-/// clears the loan holder. This is restricted to the measured three-club layout; unverified loan cases are refused.
+/// clears the loan holder. A purchase by the borrower can keep the existing squad slot.
 /// Not done (IGE does): a new contract object, transfer history, news, solidarity/sell-on payments to third clubs.
 /// The existing contract keeps its terms; change them afterwards with <see cref="ContractWriter"/>.
 /// </summary>
@@ -61,17 +64,23 @@ public sealed class TransferService(IProcessMemory memory, OffsetProfile profile
         ulong contractTeam = memory.ReadUInt64(contract.Address + (ulong)C.Team);
         ulong seniorTeam = memory.ReadUInt64(contract.Address + (ulong)seniorTeamOffset);
         ulong playingSlot = owner.At(T.PlayerTeam);
-        ulong fromTeam = memory.ReadUInt64(playingSlot);
+        ulong playingTeam = memory.ReadUInt64(playingSlot);
+        ulong fromTeam = playingTeam;
         var seller = clubs.FirstOrDefault(c => c.Teams.Any(t => t.Address == contractTeam))
                      ?? throw new InvalidOperationException("Seller club not found for the contract team");
         if (seller.Address == buyer.Address) throw new InvalidOperationException("Player already belongs to that club");
         var firstTeam = buyer.FirstTeam ?? throw new InvalidOperationException($"{buyer.DisplayName} has no first team");
-        var to = intoTeam ?? (firstTeam.HasRoom ? firstTeam : buyer.Teams.FirstOrDefault(t => t.HasRoom) ?? firstTeam);
+        var to = intoTeam ?? (buyer.Teams.Any(t => t.Address == fromTeam) || firstTeam.HasRoom
+            ? firstTeam : buyer.Teams.FirstOrDefault(t => t.HasRoom) ?? firstTeam);
+        bool keepBorrowerSlot = false;
         if (to.Club != buyer.Address) throw new ArgumentException("Team does not belong to the buyer", nameof(intoTeam));
 
         var writes = new List<PlannedWrite>();
         var guards = new List<PlannedWrite>();
-        if (seniorTeam != contractTeam)
+        ulong? loanSlot = profile.FutureTransfers?.CurrentLoanHolder is int loanOffset ? owner.At(loanOffset) : null;
+        var holderBytes = loanSlot is ulong slot ? memory.Read(slot, 8) : null;
+        bool hasLoan = holderBytes != null && BitConverter.ToUInt64(holderBytes) != 0;
+        if (seniorTeam != contractTeam && !hasLoan)
         {
             // Reserve contracts can name two teams of the same club. The playing team owns the slot to remove.
             if (seniorTeam == 0 || fromTeam == 0 || profile.FutureTransfers?.CurrentLoanHolder is null)
@@ -92,25 +101,36 @@ public sealed class TransferService(IProcessMemory memory, OffsetProfile profile
         }
         if (profile.Fields.Id is { } idOffset && player.Id.HasValue)
             guards.Add(new(owner.At(idOffset), BitConverter.GetBytes(player.Id.Value), [], "player ID"));
-        if (profile.FutureTransfers?.CurrentLoanHolder is { } holderOffset)
+        if (loanSlot is ulong holderSlot && holderBytes != null)
         {
-            ulong holderSlot = owner.At(holderOffset);
-            var holderBytes = memory.Read(holderSlot, 8);
             guards.Add(new(holderSlot, holderBytes, holderBytes, "loan holder"));
-            ulong holder = BitConverter.ToUInt64(holderBytes);
-            if (holder != 0)
+            if (hasLoan)
             {
-                if (seniorTeam != contractTeam) throw new InvalidOperationException("Cannot verify reserve team membership");
-                var loan = LoanTransferSafety.Capture(memory, profile, moduleBase, player, contract.Address, contractTeam, to.Address, allowReserveSquad: true);
-                if (loan.BorrowingTeam != fromTeam) throw new StaleObjectException("The playing team changed while planning");
+                if (seniorTeam != contractTeam && (seller.FirstTeam?.Address != seniorTeam || seniorTeam == 0))
+                    throw new InvalidOperationException("Cannot verify reserve team membership");
+                var loan = LoanTransferSafety.Capture(memory, profile, moduleBase, player, contract.Address, contractTeam, to.Address,
+                    allowPurchase: to.Address == firstTeam.Address, contractSenior: seniorTeam);
+                if (!loan.HolderBytes.AsSpan().SequenceEqual(holderBytes)) throw new StaleObjectException("The current loan changed while planning");
+                if (loan.PlayingTeam != fromTeam) throw new StaleObjectException("The playing team changed while planning");
                 guards.AddRange(loan.Guards);
-                var destination = LoanTransferSafety.GuardSquad(memory, profile, moduleBase, guards, to.Address, "destination");
-                if (LoanTransferSafety.Count(destination.Items, player.Address) != 0)
-                    throw new StaleObjectException("The player is already in the destination squad");
+                fromTeam = loan.BorrowingTeam;
+                keepBorrowerSlot = loan.BorrowingTeam == to.Address;
+                var ownerClub = memory.Read(to.Address + (ulong)C.TeamClub, 8);
+                if (BitConverter.ToUInt64(ownerClub) != buyer.Address)
+                    throw new StaleObjectException("The buying club changed");
+                guards.Add(new(to.Address + (ulong)C.TeamClub, ownerClub, [], "buyer identity"));
+                guards.Add(new(contract.Address + (ulong)C.Wage, BitConverter.GetBytes(contract.Wage), [], "current wage"));
+                if (!keepBorrowerSlot)
+                {
+                    var destination = LoanTransferSafety.GuardSquad(memory, profile, moduleBase, guards, to.Address, "destination");
+                    if (LoanTransferSafety.Count(destination.Items, player.Address) != 0)
+                        throw new StaleObjectException("The player is already in the destination squad");
+                }
                 AddLoanSquadRemoval(writes, loan.ParentTeam, loan.ParentSquad, player.Address);
                 writes.Add(new(holderSlot, holderBytes, BitConverter.GetBytes(0UL), "loan holder"));
             }
         }
+        var replaced = ConfirmedMove(player);
         int wage = contract.Wage;
         AddMoney(writes, buyer, F.Balance, -fee, "buyer balance");
         AddMoney(writes, buyer, F.TransferSpendMonth, fee, "buyer transfer spend this month");
@@ -124,7 +144,11 @@ public sealed class TransferService(IProcessMemory memory, OffsetProfile profile
         AddMoney(writes, seller, F.WageBill, -wage, "seller wage bill");
         writes.Add(new(contract.Address + (ulong)C.Team, BitConverter.GetBytes(contractTeam), BitConverter.GetBytes(firstTeam.Address), "contract team"));
         writes.Add(new(contract.Address + (ulong)seniorTeamOffset, BitConverter.GetBytes(seniorTeam), BitConverter.GetBytes(firstTeam.Address), "contract senior team"));
-        writes.Add(new(playingSlot, BitConverter.GetBytes(fromTeam), BitConverter.GetBytes(to.Address), "playing team"));
+        // IGE retains the sole playing entry, including its index in a full squad.
+        if (playingTeam != to.Address)
+            writes.Add(new(playingSlot, BitConverter.GetBytes(playingTeam), BitConverter.GetBytes(to.Address), "playing team"));
+        if (keepBorrowerSlot)
+            return new TransferPlan(player, seller, buyer, fromTeam, to, fee, wage, writes, null) { Guards = guards, ReplacedTransfer = replaced, EndsLoanNow = hasLoan };
 
         // Old squad: shift the tail left over the player and move end back by one.
         ulong squad = fromTeam + (ulong)T.Squad;
@@ -152,7 +176,29 @@ public sealed class TransferService(IProcessMemory memory, OffsetProfile profile
             byte[] items = tBegin == tEnd ? [] : memory.Read(tBegin, (int)(tEnd - tBegin));
             newSquad = [.. Enumerable.Range(0, items.Length / 8).Select(i => BitConverter.ToUInt64(items, i * 8)), player.Address];
         }
-        return new TransferPlan(player, seller, buyer, fromTeam, to, fee, wage, writes, newSquad) { Guards = guards };
+        return new TransferPlan(player, seller, buyer, fromTeam, to, fee, wage, writes, newSquad) { Guards = guards, ReplacedTransfer = replaced, EndsLoanNow = hasLoan };
+    }
+
+    FutureTransfer? ConfirmedMove(PlayerRecord player)
+    {
+        if (profile.FutureTransfers is not { } f || profile.Proposals is null) return null;
+        var owner = PersonOwner.Of(player, profile);
+        if (memory.ReadUInt64(owner.At(f.PlayerOffers)) == 0) return null;
+        var proposals = new TransferProposalReader(memory, profile, moduleBase);
+        // Never start a heap scan from a preview. Use the dated list when no manager index is available.
+        var reader = new FutureTransferReader(memory, profile, moduleBase);
+        if (!proposals.HasCachedOffers)
+        {
+            var dated = reader.ReadAll([player]).Where(x => x.Transfer.Offer is { Type: ProposalType.Transfer, Status: 19 }).ToArray();
+            if (dated.Length > 1) throw new InvalidOperationException("Review the confirmed transfers before moving this player");
+            return dated.Length == 0 ? null : dated[0].Transfer;
+        }
+        var confirmed = proposals.Read(player).Where(p => p is { Type: ProposalType.Transfer, Status: 19 }).ToArray();
+        if (confirmed.Length == 0) return null;
+        var moves = reader.Read(player, confirmed);
+        if (moves.Count != 1 || confirmed.Length != 1)
+            throw new InvalidOperationException("Review the confirmed transfers before moving this player");
+        return moves[0];
     }
 
     /// <summary>
@@ -180,6 +226,9 @@ public sealed class TransferService(IProcessMemory memory, OffsetProfile profile
         foreach (var w in plan.Writes)
             if (!memory.Read(w.Address, w.Expected.Length).AsSpan().SequenceEqual(w.Expected))
                 throw new StaleObjectException($"{w.What} changed since the plan was made; nothing written");
+        var current = ConfirmedMove(plan.Player);
+        if (current != plan.ReplacedTransfer)
+            throw new StaleObjectException("The confirmed move changed since review");
         var writes = plan.Writes.ToList();
         if (plan.NewSquad is { } items)
         {
@@ -196,6 +245,12 @@ public sealed class TransferService(IProcessMemory memory, OffsetProfile profile
                 "new squad begin/end/capacity"));
         }
         var guards = plan.Guards.ToList();
+        if (current != null)
+        {
+            var cancellation = new FutureTransferRemover(memory, profile, moduleBase).Supersede(plan.Player, current);
+            guards.AddRange(cancellation.Guards);
+            writes.AddRange(cancellation.Writes);
+        }
         guards.Add(new(plan.Player.Address, BitConverter.GetBytes(moduleBase + plan.Player.VtableRva), [], "player identity"));
         guards.Add(new(contractSlot, BitConverter.GetBytes(contract.Address), [], "player contract"));
         guards.Add(new(contract.Address, BitConverter.GetBytes(moduleBase + C.ContractVtableRva), [], "contract identity"));
@@ -208,6 +263,18 @@ public sealed class TransferService(IProcessMemory memory, OffsetProfile profile
     {
         ulong buyer = plan.Buyer.FirstTeam?.Address ?? throw new InvalidOperationException("Buyer has no first team");
         ulong seller = plan.Seller.FirstTeam?.Address ?? throw new InvalidOperationException("Seller has no first team");
+        if (plan.ReplacedTransfer != null)
+        {
+            // Removal and append share the same player link vector. Plan the append against the staged removal.
+            MemoryWriteBatch.Run(memory, staged =>
+            {
+                new TransferService(staged, profile, moduleBase).Apply(plan, allocate);
+                var history = new CompletedTransferRecord(staged, profile, moduleBase);
+                var entry = history.Prepare(history.Plan(plan.Player.Address, buyer, seller, plan.Fee, today, offerTerms), allocate);
+                FutureTransferTransaction.Apply(staged, entry.Guards, entry.Writes);
+            });
+            return;
+        }
         var record = new CompletedTransferRecord(memory, profile, moduleBase);
         var recordPlan = record.Plan(plan.Player.Address, buyer, seller, plan.Fee, today, offerTerms);
         var move = Prepare(plan, allocate);
@@ -246,7 +313,7 @@ public sealed class TransferService(IProcessMemory memory, OffsetProfile profile
         ulong a = club.Finance + (ulong)o;
         var current = memory.Read(a, 4);
         long v = BitConverter.ToInt32(current) + delta;
-        if (floorAtZero && v < 0) v = 0;
+        if (floorAtZero && delta != 0 && v < 0) v = 0;
         // The game keeps these as int32. A club whose budget or balance was already raised to the maximum (a player reported
         // Man Utd's transfer budget near 2,147,483,647, so selling for 20M was refused) stays at the limit instead of wrapping.
         v = Math.Clamp(v, int.MinValue, int.MaxValue);

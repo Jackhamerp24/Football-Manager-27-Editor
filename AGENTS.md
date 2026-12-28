@@ -92,7 +92,10 @@ dotnet run --project src/Fm27Editor.Tools -c Release -- players "Kobbie Mainoo"
 
 - The published baseline is [v1.5.9](https://github.com/Jackhamerp24/Football-Manager-27-Editor/releases/tag/v1.5.9) at `7101b43`. Read [the current work log](releases/1.6.0.md) and [the Windows checks](releases/1.5.9.md) before extending staff moves. The working game baseline is 27.2.1+2536568. Update this handoff when the baseline changes.
 - The Build workflow runs on both main and version tags. Match the exact tag, SHA and release assets when checking a release. A later main build can fail independently. A version tag publishes automatically after packaging succeeds on both platforms. Do not retag a successful release to retry a main job.
-- First verify persistence across a full restart on a disposable copy. The existing crash gate requires the same PID and an increased load counter. It cannot prove that FM advanced the date or kept a particular edit. Keep restart checks separate and resolve stable IDs again after every load.
+- The current 1.6.0 work is unreleased. Steam completed a scheduled borrower purchase and two in-game editor controls on 1 January 2027. Scheduling ended the loans immediately. Check the active date, contract link and roster separately from the historical offer. A cancelled offer can remain in the history.
+- Next research target is staff career history for vacant and occupied jobs. Follow one hire and one dismissal through Continue. Track any surviving second job before implementing writes. The Squad Planner is still a design target.
+- The 27.2.1 Windows match checks used 46 people per game. The Mac and Touch tests only simulate shifted fields. A read-only match check after Heal or Destroy can be inconclusive. For stadiums compare the actual list with the club project, since an apparently complete index can omit a planned venue.
+- When saving is authorized, verify persistence across a full restart on a disposable copy. The existing crash gate requires the same PID and an increased load counter. It cannot prove that FM advanced the date or kept a particular edit. Keep restart checks separate and resolve stable IDs again after every load.
 - Record simulation, live reads, applied writes, Continue, restart and UI confirmation separately. Windows test results do not establish Mac behavior. A passing GitHub macOS job builds the package and tests Core without running FM.
 
 **Regression checks for recent failures**
@@ -147,6 +150,8 @@ Every step ends in a PASS/WARN/MANUAL or PASS/FAIL line, never a judgement call.
    Press Continue and Load Game in FM, then `verify-build ... --crash-gate-verify <state.json> --release-gate --receipt <out.json>`.
    Only a `VERDICT: PASS` receipt justifies removing `readOnly`.
 5. Compare a few screens with the game UI, run `dotnet test`, and keep the receipt with the pull request.
+
+For in-match changes, run `gamecheck in-match` on the target build at a paused kickoff before edits. The general survey does not load the match. Exit 3 means evidence is incomplete, including after team-wide edits. Compare live fitness, morale and ratings against independent observations. RTTI identifies the objects but cannot confirm their internal fields. Check which adjacent layout file is used when comparing compact profiles outside the repo.
 
 Rehearse on a supported build with `newbuild --ignore-profiles`: the generated profile must match the committed one, or the
 difference must be explained (the Steam macOS rehearsal of 19/11/2026 found a wrong Corporate Facilities offset this way).

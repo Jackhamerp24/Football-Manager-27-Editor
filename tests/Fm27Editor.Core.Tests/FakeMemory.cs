@@ -59,3 +59,15 @@ sealed class FakeMemory : IProcessMemory, IWriteGate
         return false;
     }
 }
+
+sealed class Observed(IProcessMemory inner, Fm27Editor.Core.History.ChangeJournal history) : IProcessMemory
+{
+    public bool TryRead(ulong at, Span<byte> bytes) => inner.TryRead(at, bytes);
+    public bool TryWrite(ulong at, ReadOnlySpan<byte> bytes)
+    {
+        var before = inner.Read(at, bytes.Length);
+        if (!inner.TryWrite(at, bytes)) return false;
+        history.Record(at, before, bytes.ToArray());
+        return true;
+    }
+}

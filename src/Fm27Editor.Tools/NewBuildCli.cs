@@ -99,6 +99,7 @@ internal static class NewBuildCli
                 Console.WriteLine(outputJson);
             }
 
+            Console.WriteLine("In-match fields are inherited. Run gamecheck in-match at kickoff before any edits.");
             int manuals = result.Items.Count(i => i.Status == DiscoveryStatus.Manual);
             int warns = result.Items.Count(i => i.Status == DiscoveryStatus.Warn);
             Console.WriteLine($"Summary: {result.Items.Count - manuals - warns} PASS, {warns} WARN, {manuals} MANUAL");

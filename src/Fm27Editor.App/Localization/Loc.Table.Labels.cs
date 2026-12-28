@@ -82,6 +82,8 @@ public static partial class Loc
         m["Minimum Fee Release Clause"] = "Điều khoản phí giải phóng hợp đồng tối thiểu";
         m["Relegation Release Clause"] = "Điều khoản giải phóng hợp đồng khi xuống hạng";
         m["Non Promotion Release Clause"] = "Điều khoản giải phóng hợp đồng khi không thăng hạng";
+        m["Sell On Fee Percentage"] = "Phần trăm phí bán lại";
+        m["Sell On Fee Profit Percentage"] = "Phần trăm lợi nhuận bán lại";
         m["Yearly Wage Rise"] = "Mức tăng lương hàng năm";
         m["Promotion Wage Rise"] = "Mức tăng lương khi thăng hạng";
         m["Relegation Wage Drop"] = "Mức giảm lương khi xuống hạng";

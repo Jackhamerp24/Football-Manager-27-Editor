@@ -19,6 +19,9 @@ public class ReviewSafetyTests
         {
             Assert.Contains(vacancy, UserMessage.Text(new InvalidOperationException("Manager position already occupied")));
             Assert.Contains(squad, UserMessage.Text(new InvalidOperationException("Cannot verify reserve team membership")));
+            Assert.Contains(squad, UserMessage.Text(new InvalidOperationException("A transfer to the borrowing club has not been verified")));
+            Assert.Contains(language == AppLanguage.English ? "Edit its date" : "sửa ngày",
+                UserMessage.Text(new InvalidOperationException("Player already has a future transfer")));
             Assert.Contains(human, UserMessage.Text(new InvalidOperationException("Human managers and unusual staff objects cannot be moved")));
         }
         finally { LanguageSetting.Set(AppLanguage.English); }
@@ -98,11 +101,16 @@ public class ReviewSafetyTests
     }
 
     [Fact]
-    public void Percentage_editor_shows_the_value_not_the_unused_parameter()
+    public void Percentage_editor_shows_the_IGE_parameter_as_percent()
     {
-        Assert.True(ContractLabels.TermHasValue(3));
-        Assert.Null(ContractLabels.TermParameter(3));
+        Assert.False(ContractLabels.TermHasValue(3));
+        Assert.Equal("%", ContractLabels.TermParameter(3));
         Assert.False(ContractTermRules.IsMoney(3));
+        Assert.True(ContractLabels.TermHasValue(9));
+        Assert.Equal("%", ContractLabels.TermParameter(9));
+        Assert.False(ContractLabels.TermHasValue(8));
+        Assert.Equal("%", ContractLabels.TermParameter(8));
+        Assert.Equal(ContractLabels.TermParameter(22), ContractLabels.TermParameter(29));
     }
 
     [Fact]

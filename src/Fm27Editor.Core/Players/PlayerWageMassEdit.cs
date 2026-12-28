@@ -30,7 +30,9 @@ public static class PlayerWageMassEdit
     static void Write(PlayerWageChange change, PlayerRepository repository, ContractWriter writer, int expected, int value, Action? onWritten)
     {
         var current = repository.Reload(change.Player.Address);
-        if (current is null || current.Id != change.Player.Id || current.Contract?.Address != change.Contract || current.Contract.Wage != expected)
+        if (current is null || current.Id != change.Player.Id || current.Contract?.Address != change.Contract || current.Contract.Wage != expected ||
+            current.ContractTeamAddress != change.Player.ContractTeamAddress ||
+            current.Contract.Joined != change.Player.Contract?.Joined || current.Contract.Expires != change.Player.Contract?.Expires)
             throw new StaleObjectException("Player or contract changed since the batch was prepared");
         writer.SetWage(current, value);
         onWritten?.Invoke();

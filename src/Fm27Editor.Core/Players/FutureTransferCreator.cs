@@ -17,6 +17,7 @@ public sealed class FutureTransferCreator(IProcessMemory memory, OffsetProfile p
         TransferTerms? OfferTerms = null)
     {
         internal LoanRecallPlan? LoanRecall { get; init; }
+        public bool EndsLoanNow => LoanRecall != null;
     }
 
     /// <param name="offerTerms">Transfer terms for the offer; null or all zero writes the empty terms object FMRTE writes without "Set transfer terms".</param>
@@ -65,8 +66,13 @@ public sealed class FutureTransferCreator(IProcessMemory memory, OffsetProfile p
         if (fo.CurrentLoanHolder is { } loan && Pointer(owner.At(loan), "loan holder") != 0)
         {
             if (contract == 0) throw new StaleObjectException("The loaned player has no parent contract");
-            var safety = LoanTransferSafety.Capture(memory, profile, moduleBase, player, contract, seller, buyer);
-            recall = new LoanEditor(memory, profile, moduleBase).PlanRecall(player);
+            int seniorOffset = co.SeniorTeam ?? throw new InvalidOperationException("Profile has no contract senior team offset");
+            ulong senior = BitConverter.ToUInt64(source, seniorOffset);
+            var safety = LoanTransferSafety.Capture(memory, profile, moduleBase, player, contract, seller, buyer,
+                allowPurchase: true, contractSenior: senior);
+            // IGE recalls immediately even when the borrower is the future buyer (Wan-Bissaka).
+            seller = senior;
+            recall = new LoanEditor(memory, profile, moduleBase).PlanRecall(player, safety);
             if (recall.ParentTeam != safety.ParentTeam || recall.BorrowingTeam != safety.BorrowingTeam || recall.NeedsAllocation)
                 throw new StaleObjectException("The loan squads changed while planning");
             guards.AddRange(safety.Guards);

@@ -25,6 +25,8 @@ public static class ContractLabels
         [5] = "Relegation Wage Drop",
         [6] = "Non Playing Job Offer Release Clause",
         [7] = "Release At Any Time",
+        [8] = "Sell On Fee Percentage",
+        [9] = "Sell On Fee Profit Percentage",
         [10] = "Seasonal Landmark Goal Bonus",
         [11] = "One-Year Extension After League Games (Final Season)",
         [12] = "Match Highest Earner",
@@ -54,7 +56,8 @@ public static class ContractLabels
         40 => Loc.S("Assists"),
         41 => Loc.S("Goals + Assists"),
         19 => Loc.S("Caps"),
-        22 => Loc.S("Years"),
+        _ when ContractTermRules.IsPercentage(type) => "%",
+        22 or 29 => Loc.S("Years"),
         _ => null,
     };
 

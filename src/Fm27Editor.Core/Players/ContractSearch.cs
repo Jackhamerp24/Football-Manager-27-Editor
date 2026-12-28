@@ -58,7 +58,8 @@ public sealed class ContractSearch(ContractWriter contracts)
                     var terms = contracts.ReadTermsForSearch(player);
                     if (terms is null) { unavailable.Add(player); continue; }
                     bool clausesMatch = clauseCriteria.All(criterion => criterion.HasClause
-                        ? terms.Any(term => term.Type == criterion.Type && term.Value >= (criterion.MinimumValue ?? int.MinValue) && term.Value <= (criterion.MaximumValue ?? int.MaxValue))
+                        ? terms.Any(term => term.Type == criterion.Type && ContractTermRules.Amount(term) >= (criterion.MinimumValue ?? int.MinValue)
+                            && ContractTermRules.Amount(term) <= (criterion.MaximumValue ?? int.MaxValue))
                         : !terms.Any(term => term.Type == criterion.Type));
                     if (!clausesMatch) continue;
                 }

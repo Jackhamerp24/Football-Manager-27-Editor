@@ -1,4 +1,4 @@
-﻿using System.Globalization;
+using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
@@ -130,6 +130,8 @@ public sealed class AttributeFilterDialog : Window
         (4, "Promotion Wage Rise"),
         (5, "Relegation Wage Drop"),
         (3, "Yearly Wage Rise"),
+        (14, "Top Division Promotion Wage Rise"),
+        (15, "Top Division Relegation Wage Drop"),
     ];
     readonly Dictionary<string, NumericRange> initialRanges = [];
     readonly Dictionary<short, ContractClauseCriterion> initialClauses = [];
