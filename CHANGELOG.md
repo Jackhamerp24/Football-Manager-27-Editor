@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Moneyball** — Rank players against others at a similar cost. See each score and the group average side by side, or drag across the optional scatter plot to filter results. Compare wages, asking prices or a three-year estimate with CA, PA, role fit or recorded watchlist growth. Open Player DNA, add players to a watchlist or try a signing from Squad Planner.
 - **Club Dashboard** — Check first-team contracts ending within a year, position cover, age and weekly wage distributions, U21 players outside the first team and staff roles. Select a group to inspect the people behind the numbers.
 - **Development Tracker** — Select players and right-click to add them to a local watchlist. Chart CA, PA, RCA and individual attributes over time. Compare real observations over 3, 6 or 12 months and see when the editor observed a rating change. Choose the list again after loading a save.
 - **Squad Planner** — Open a club to try seven formations, choose roles and drag players onto the pitch. Pick a best XI, check cover and find replacements. Simulate injuries, signings and sales to compare the lineup, weekly wages and transfer budget without changing FM.

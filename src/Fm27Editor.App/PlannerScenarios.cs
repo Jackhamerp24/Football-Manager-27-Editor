@@ -87,6 +87,28 @@ internal sealed partial class SquadPlannerView
         return split;
     }
 
+    async void Market()
+    {
+        var current = plan.Available.Concat(plan.Changes.Select(c=>c.Player)).ToArray();
+        var addresses = current.Select(p=>p.Address).ToHashSet();
+        var ids = current.Select(p=>p.Id).Where(id=>id>0).ToHashSet();
+        var candidates = pool.Where(p=>!addresses.Contains(p.Address) && !ids.Contains(p.Id)).ToArray();
+        PlayerRecord? inspect = null;
+        MoneyballWindow dialog = null!;
+        dialog = new MoneyballWindow(candidates,current.FirstOrDefault()?.Gender ?? Fm27Editor.Core.Offsets.Gender.Men,
+            p => { inspect = p; dialog.Close(); }, chosen => dialog.Close(chosen[0]),slot:plan.Slots[active]);
+        void Detached(object? sender,Avalonia.VisualTreeAttachmentEventArgs e) => dialog.Close();
+        DetachedFromVisualTree += Detached;
+        try
+        {
+            var pick = await dialog.ShowDialog<PlayerRecord?>(owner);
+            if (VisualRoot == null) return;
+            if (inspect != null) open(inspect);
+            else if (pick != null && CanRecruit(pick)) Transfer(pick,true);
+        }
+        finally { DetachedFromVisualTree -= Detached; }
+    }
+
     async void Pick()
     {
         var p = await PickerDialog.Show<PlayerRecord>(owner,T("Add to plan","Thêm vào kế hoạch"),q =>

@@ -72,7 +72,7 @@ internal sealed partial class SquadPlannerView : Grid
         var heading = Label(T("Simulation","Mô phỏng"),UiKit.TextMuted,true);
         heading.HorizontalAlignment = HorizontalAlignment.Right;
         ToolTip.SetTip(heading,T("This plan never changes FM.", "Kế hoạch này không ghi vào FM."));
-        Children.Add(Line("110,Auto,*,Auto,Auto",shape,best,heading,add,reset));
+        Children.Add(Line("110,Auto,*,Auto,Auto,Auto",shape,best,heading,Button("Moneyball",Market),add,reset));
         SetRow(totals,1); SetRow(main,2); SetRow(notice,3);
         Children.Add(totals); Children.Add(main); Children.Add(notice);
         notice.Foreground = UiKit.Brush("#FBBF24");

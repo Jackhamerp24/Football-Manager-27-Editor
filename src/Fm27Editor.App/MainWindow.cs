@@ -647,7 +647,7 @@ public sealed partial class MainWindow : Window
         Loc.BindToolTip(genderFilter, "Gender filter");
         var row1 = new Grid
         {
-            ColumnDefinitions = new ColumnDefinitions("*,104,180,Auto"),
+            ColumnDefinitions = new ColumnDefinitions("*,104,180,Auto,Auto"),
             ColumnSpacing = 8,
         };
         Grid.SetColumn(search, 0); row1.Children.Add(search);
@@ -658,6 +658,10 @@ public sealed partial class MainWindow : Window
         watch.Click += (_,_) => ShowDevelopment();
         Grid.SetColumn(watch,3);
         row1.Children.Add(watch);
+        var market = new Button { Content = "Moneyball", FontSize = 12, Padding = new Thickness(10,0) };
+        market.Click += (_,_) => ShowMarket();
+        Grid.SetColumn(market,4);
+        row1.Children.Add(market);
         stack.Children.Add(row1);
 
         stack.Children.Add(attrChipsPanel);

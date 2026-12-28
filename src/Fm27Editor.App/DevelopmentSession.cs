@@ -56,6 +56,7 @@ public sealed partial class MainWindow
 
     void CloseDevelopment()
     {
+        marketWindow?.Close();
         developmentWindow?.Close();
         if (development == null) return;
         backend.RatingWrite -= development.Observe;

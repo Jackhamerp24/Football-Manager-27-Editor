@@ -73,6 +73,12 @@ internal sealed partial class PlayerDnaView : StackPanel
 
     Action<PlayerRecord>? addToPlan;
     IReadOnlySet<ulong>? excludedFromSearch;
+    internal void SetMarketRole(PlayerPosition pos, RoleDefinition selectedRole)
+    {
+        position.SelectedIndex = Array.IndexOf(positions,pos);
+        role.SelectedIndex = Array.IndexOf(roles,selectedRole);
+    }
+
     internal void StartReplacement(PlanSlot slot, IReadOnlySet<ulong> excluded, Action<PlayerRecord> choose)
     {
         position.SelectedIndex = Array.IndexOf(positions, slot.Position);

@@ -17,7 +17,7 @@ public sealed class SquadPlannerLayoutTests
     {
         var p = new PlayerRecord
         {
-            Address = (ulong)id, Id = id, FirstName = "Long Given Name", LastName = $"Surname{id}",
+            Gender = Fm27Editor.Core.Offsets.Gender.Men, Address = (ulong)id, Id = id, FirstName = "Long Given Name", LastName = $"Surname{id}",
             CurrentAbility = 120, PotentialAbility = 170, Height = 180, VtableRva = 0,
             CurrentReputation = 0, WorldReputation = 0, HomeReputation = 0, AskingPrice = 1500,
             Contract = new((ulong)id,100,null,null,null),
@@ -134,6 +134,19 @@ public sealed class SquadPlannerLayoutTests
                 Click("Reset","Đặt lại");
                 Assert.Equal(plan.Baseline,plan.Totals);
                 Assert.Empty(plan.Changes);
+                Click("Moneyball","Moneyball");
+                var market = Assert.IsType<MoneyballWindow>(window.OwnedWindows.Single());
+                timeout.Restart();
+                var candidates = market.GetVisualDescendants().OfType<DataGrid>().Single();
+                while (candidates.SelectedItem == null && timeout.ElapsedMilliseconds < 4000)
+                {
+                    Thread.Sleep(5);
+                    Pump();
+                }
+                Assert.Single(candidates.ItemsSource.Cast<MarketRow>());
+                Click("Add to plan","Thêm vào kế hoạch",market);
+                Click("Add to plan","Thêm vào kế hoạch",window.OwnedWindows.Single());
+                Assert.Same(pool.Last(),Assert.Single(plan.Changes).Player);
             }
             finally
             {
