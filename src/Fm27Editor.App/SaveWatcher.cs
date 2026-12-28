@@ -129,7 +129,12 @@ public sealed partial class MainWindow
             return;
         }
         if (watchedSave is not { } read) { watchedSave = TakeFingerprint(); return; }
-        if (backend.SaveChanged || read.StillHolds(PlayerIdAt)) { differentChecks = 0; return; }
+        if (backend.SaveChanged || read.StillHolds(PlayerIdAt))
+        {
+            differentChecks = 0;
+            if (!backend.SaveChanged) development?.Tick();
+            return;
+        }
         if (++differentChecks < 2) return;
         differentChecks = 0;
         watchedSave = TakeFingerprint();             // one reminder per change
@@ -141,6 +146,7 @@ public sealed partial class MainWindow
         backend.SaveChanged = true;
         staleHeading.Text = Loc.S(heading);
         if (staleOverlay is not null) staleOverlay.IsVisible = true;
+        CloseDevelopment();
         favouritesWindow?.Close();
         gameplayToolsWindow?.Close();
         status.Text = Loc.S("Press Load Game to read the new save");

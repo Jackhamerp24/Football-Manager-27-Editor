@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Development Tracker** — Select players and right-click to add them to a local watchlist. Chart CA, PA, RCA and individual attributes over time. Compare real observations over 3, 6 or 12 months and see when the editor observed a rating change. Choose the list again after loading a save.
 - **Squad Planner** — Open a club to try seven formations, choose roles and drag players onto the pitch. Pick a best XI, check cover and find replacements. Simulate injuries, signings and sales to compare the lineup, weekly wages and transfer budget without changing FM.
 - **Player DNA** — Compare up to three players using a radar chart, role scores and positional percentiles across all loaded leagues or the same league. Goalkeepers have their own comparison metrics.
 - **Find Similar** — Search for a similar playing style or an immediate replacement. Set age and asking-price limits, adjust the importance of attributes, position, feet and traits, then compare the strongest matches.

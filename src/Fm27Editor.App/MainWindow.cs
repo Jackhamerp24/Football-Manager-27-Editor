@@ -298,6 +298,7 @@ public sealed partial class MainWindow : Window
             HideLoading();
             latestPlayerSearch.Cancel();
             playerSearchIndex.Clear();
+            CloseDevelopment();
             backend.Dispose();
             FlightRecorder.Current?.Close();
         };
@@ -646,12 +647,17 @@ public sealed partial class MainWindow : Window
         Loc.BindToolTip(genderFilter, "Gender filter");
         var row1 = new Grid
         {
-            ColumnDefinitions = new ColumnDefinitions("*,104,180"),
+            ColumnDefinitions = new ColumnDefinitions("*,104,180,Auto"),
             ColumnSpacing = 8,
         };
         Grid.SetColumn(search, 0); row1.Children.Add(search);
         Grid.SetColumn(genderFilter, 1); row1.Children.Add(genderFilter);
         Grid.SetColumn(quickPresetCombo, 2); row1.Children.Add(quickPresetCombo);
+        var watch = new Button { FontSize = 12, Padding = new Thickness(10,0), VerticalAlignment = VerticalAlignment.Stretch };
+        Loc.BindContent(watch, "Watchlist");
+        watch.Click += (_,_) => ShowDevelopment();
+        Grid.SetColumn(watch,3);
+        row1.Children.Add(watch);
         stack.Children.Add(row1);
 
         stack.Children.Add(attrChipsPanel);

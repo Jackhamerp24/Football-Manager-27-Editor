@@ -445,6 +445,7 @@ public sealed partial class MainWindow
         }
         if (!isSquadMode && player is not null)
         {
+            panel.Children.Add(ActionBtn("Add to watchlist", () => ShowDevelopment([player])));
             var retirement = new PlannedRetirements(backend.Session.Memory, backend.Session.Profile, backend.Session.ModuleBase);
             if (retirement.IsSupported)
                 panel.Children.Add(ActionBtn("Prevent retirement", () => PreventRetirementNow(player)));

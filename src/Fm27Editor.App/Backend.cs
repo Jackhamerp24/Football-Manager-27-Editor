@@ -21,6 +21,7 @@ public interface IEditorBackend
 public sealed class EditorBackend : IEditorBackend, IDisposable
 {
     GameSession? session;
+    internal event Action<ulong,int>? RatingWrite;
     internal LoadedGameData? Data { get; private set; }
     public FreezeRunner? Freezer { get; private set; }
     public string? FreezeError { get; private set; }
@@ -64,6 +65,7 @@ public sealed class EditorBackend : IEditorBackend, IDisposable
                 observer.OnWrite = (address, before, after) =>
                 {
                     journal.Record(address, before, after);
+                    if (RatingWrite is { } observe && !before.AsSpan().SequenceEqual(after)) observe(address, after.Length);
                     recorder?.Write(address, before, after, attached.ModuleBase, attached.Game.ModuleEnd, ChangeContext.Current ?? ChangeContext.CallerName());
                 };
                 observer.OnAllocate = journal.NoteAllocation;

@@ -120,6 +120,7 @@ public sealed partial class MainWindow
         var open = new MenuItem { Header = Loc.S("Open Player"), IsEnabled = targets.Count == 1 };
         open.Click += (_, _) => { if (targets.Count >= 1) ShowDetailTab(targets[0]); };
         menu.Items.Add(open);
+        menu.Items.Add(Item("Add to watchlist", () => ShowDevelopment(targets), connected));
 
         if (!connected) return;
         menu.Items.Add(new Separator());

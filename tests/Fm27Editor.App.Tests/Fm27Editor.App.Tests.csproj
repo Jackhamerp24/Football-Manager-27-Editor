@@ -8,6 +8,7 @@
     <PackageReference Include="Avalonia.Headless" Version="11.3.10" />
     <Using Include="Xunit" />
     <ProjectReference Include="../../src/Fm27Editor.App/Fm27Editor.App.csproj" />
+    <Compile Include="../Fm27Editor.Core.Tests/DevelopmentFixtures.cs" Link="DevelopmentFixtures.cs" />
     <Compile Include="../Fm27Editor.Core.Tests/FakeMemory.cs" Link="FakeMemory.cs" />
     <Compile Include="../Fm27Editor.Core.Tests/TestWorld.cs" Link="TestWorld.cs" />
     <None Include="../../offsets/*.json" Link="offsets/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />

@@ -9,6 +9,7 @@ public sealed partial class MainWindow
 {
     void ResetLoadedGame()
     {
+        CloseDevelopment();
         gameplayToolsWindow?.Close();
         SuspendEntityTabs();
         ScoutingMetrics.Reset();
